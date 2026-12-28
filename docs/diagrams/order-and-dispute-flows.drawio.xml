@@ -1,0 +1,391 @@
+<mxfile host="app.diagrams.net" modified="2026-12-16T09:12:00.000Z" agent="Antigravity" version="24.7.17" pages="2">
+  <diagram id="activity-order-dispute" name="1. Biểu đồ Hoạt động (Activity)">
+    <mxGraphModel dx="1422" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="1450" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="act-title" value="BIỂU ĐỒ HOẠT ĐỘNG — LUỒNG ĐẶT HÀNG COD, XÁC NHẬN 2 PHÍA &amp; XỬ LÝ TRANH CHẤP (HTX E-COMMERCE)" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=15;fontStyle=1;fontColor=#14532D;" vertex="1" parent="1">
+          <mxGeometry x="40" y="10" width="1120" height="35" as="geometry" />
+        </mxCell>
+
+        <!-- Swimlane Container -->
+        <mxCell id="lane-customer" value="Customer (Khách hàng)" style="swimlane;whiteSpace=wrap;html=1;startSize=36;fillColor=#EFF6FF;strokeColor=#2563EB;fontStyle=1;fontSize=13;fontColor=#1E3A8A;" vertex="1" parent="1">
+          <mxGeometry x="40" y="55" width="280" height="1340" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-htx" value="HTX (Gian hàng)" style="swimlane;whiteSpace=wrap;html=1;startSize=36;fillColor=#F0FDF4;strokeColor=#16A34A;fontStyle=1;fontSize=13;fontColor=#14532D;" vertex="1" parent="1">
+          <mxGeometry x="320" y="55" width="280" height="1340" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-be" value="Backend (Hệ thống)" style="swimlane;whiteSpace=wrap;html=1;startSize=36;fillColor=#F8FAFC;strokeColor=#475569;fontStyle=1;fontSize=13;fontColor=#0F172A;" vertex="1" parent="1">
+          <mxGeometry x="600" y="55" width="280" height="1340" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-admin" value="Admin (Quản trị viên)" style="swimlane;whiteSpace=wrap;html=1;startSize=36;fillColor=#FEF2F2;strokeColor=#DC2626;fontStyle=1;fontSize=13;fontColor=#7F1D1D;" vertex="1" parent="1">
+          <mxGeometry x="880" y="55" width="280" height="1340" as="geometry" />
+        </mxCell>
+
+        <!-- CUSTOMER NODES -->
+        <mxCell id="c-start" value="" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#1E293B;strokeColor=#1E293B;" vertex="1" parent="lane-customer">
+          <mxGeometry x="125" y="55" width="30" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="c-place" value="Chọn sản phẩm (Giỏ hàng / Mua ngay),&#xa;địa chỉ giao hàng &amp; Đặt đơn COD" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2563EB;fontSize=11;" vertex="1" parent="lane-customer">
+          <mxGeometry x="30" y="110" width="220" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="c-receive" value="Nhận hàng &amp; thanh toán COD&#xa;(Xác nhận đã nhận hàng +&#xa;nhập số tiền đã trả)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#2563EB;fontSize=11;" vertex="1" parent="lane-customer">
+          <mxGeometry x="30" y="520" width="220" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="c-report" value="Mở tranh chấp / Báo sự cố&#xa;(Chưa nhận hàng, sai hàng,&#xa;lệch tiền...) + Gửi bằng chứng" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFBEB;strokeColor=#D97706;fontSize=11;" vertex="1" parent="lane-customer">
+          <mxGeometry x="30" y="740" width="220" height="65" as="geometry" />
+        </mxCell>
+
+        <!-- HTX NODES -->
+        <mxCell id="h-confirm" value="Xác nhận đơn hàng&#xa;(PENDING → CONFIRMED)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#16A34A;fontSize=11;" vertex="1" parent="lane-htx">
+          <mxGeometry x="30" y="235" width="220" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="h-prepare" value="Chuẩn bị hàng&#xa;(CONFIRMED → PREPARING)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#16A34A;fontSize=11;" vertex="1" parent="lane-htx">
+          <mxGeometry x="30" y="310" width="220" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="h-ship" value="Bắt đầu giao hàng&#xa;(PREPARING → SHIPPING)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#16A34A;fontSize=11;" vertex="1" parent="lane-htx">
+          <mxGeometry x="30" y="385" width="220" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="h-deliver" value="Xác nhận giao hàng &amp; thu tiền COD&#xa;(Nhập số tiền đã thu + 2 cam kết)&#xa;SHIPPING → DELIVERED" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#15803D;fontStyle=1;fontSize=11;" vertex="1" parent="lane-htx">
+          <mxGeometry x="25" y="460" width="230" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="h-evidence" value="Phản hồi tranh chấp qua Chat&#xa;&amp; Bổ sung bằng chứng giao/thu COD" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFBEB;strokeColor=#D97706;fontSize=11;" vertex="1" parent="lane-htx">
+          <mxGeometry x="30" y="830" width="220" height="55" as="geometry" />
+        </mxCell>
+
+        <!-- BACKEND NODES -->
+        <mxCell id="b-create" value="Tách đơn theo HTX, khóa sản phẩm,&#xa;trừ tồn kho (trigger DB),&#xa;lưu PENDING / UNPAID" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;fontSize=11;" vertex="1" parent="lane-be">
+          <mxGeometry x="25" y="110" width="230" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="b-cancel-dec" value="Hủy / Từ chối&#xa;trước khi giao?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FEF9C3;strokeColor=#CA8A04;fontSize=10;" vertex="1" parent="lane-be">
+          <mxGeometry x="75" y="195" width="130" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="b-cancelled" value="CANCELLED / REJECTED&#xa;Hoàn lại tồn kho" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEE2E2;strokeColor=#DC2626;fontSize=11;" vertex="1" parent="lane-be">
+          <mxGeometry x="45" y="290" width="190" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="b-reconcile" value="Đối chiếu giao dịch 2 phía&#xa;(HTX vs Customer vs Tổng đơn)" style="rhombus;whiteSpace=wrap;html=1;fillColor=#E0E7FF;strokeColor=#4338CA;fontStyle=1;fontSize=10;" vertex="1" parent="lane-be">
+          <mxGeometry x="45" y="595" width="190" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="b-complete-dual" value="COMPLETED &amp; PAID&#xa;(source = DUAL_CONFIRMATION)&#xa;Ghi nhận doanh thu thực hiện" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#16A34A;fontStyle=1;fontSize=11;" vertex="1" parent="lane-be">
+          <mxGeometry x="25" y="1195" width="230" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="b-disputed" value="Chuyển đơn sang DISPUTED&#xa;Tạo OrderDispute (OPEN)&#xa;Tạm dừng ghi nhận doanh thu" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEF3C7;strokeColor=#D97706;fontStyle=1;fontSize=11;" vertex="1" parent="lane-be">
+          <mxGeometry x="25" y="740" width="230" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="b-apply-res" value="Cập nhật trạng thái Order &amp; Dispute&#xa;Ghi OrderStatusHistory&#xa;Gửi thông báo cho Customer &amp; HTX" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#475569;fontSize=11;" vertex="1" parent="lane-be">
+          <mxGeometry x="25" y="1095" width="230" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="b-end" value="" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#1E293B;strokeColor=#1E293B;strokeWidth=3;double=1;" vertex="1" parent="lane-be">
+          <mxGeometry x="125" y="1285" width="30" height="30" as="geometry" />
+        </mxCell>
+
+        <!-- ADMIN NODES -->
+        <mxCell id="a-assign" value="Tiếp nhận tranh chấp&#xa;(OPEN → IN_REVIEW)&#xa;Xem đơn, bằng chứng &amp; lịch sử Chat" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#DC2626;fontSize=11;" vertex="1" parent="lane-admin">
+          <mxGeometry x="25" y="830" width="230" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="a-dec" value="Chọn phương án&#xa;giải quyết (RESOLVED)?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FEE2E2;strokeColor=#DC2626;fontStyle=1;fontSize=10;" vertex="1" parent="lane-admin">
+          <mxGeometry x="55" y="925" width="170" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="a-opt1" value="1. CONFIRM_TRANSACTION&#xa;(≥1 bằng chứng + tiền khớp)&#xa;→ COMPLETED / PAID (ADMIN)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DCFCE7;strokeColor=#15803D;fontSize=10;" vertex="1" parent="lane-admin">
+          <mxGeometry x="20" y="1025" width="240" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="a-opt2" value="2. RESUME_DELIVERY&#xa;→ Quay lại SHIPPING / UNPAID" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#DBEAFE;strokeColor=#2563EB;fontSize=10;" vertex="1" parent="lane-admin">
+          <mxGeometry x="20" y="1090" width="240" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="a-opt3" value="3. RESUME_VERIFICATION&#xa;→ Quay lại DELIVERED (xác nhận lại)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FEF9C3;strokeColor=#CA8A04;fontSize=10;" vertex="1" parent="lane-admin">
+          <mxGeometry x="20" y="1150" width="240" height="45" as="geometry" />
+        </mxCell>
+
+        <!-- EDGES -->
+        <mxCell id="e1" edge="1" parent="lane-customer" source="c-start" target="c-place" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1E293B;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="c-place" target="b-create" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1E293B;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" edge="1" parent="lane-be" source="b-create" target="b-cancel-dec" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1E293B;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" value="Có" edge="1" parent="lane-be" source="b-cancel-dec" target="b-cancelled" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#DC2626;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="Không" edge="1" parent="1" source="b-cancel-dec" target="h-confirm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#16A34A;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" edge="1" parent="lane-htx" source="h-confirm" target="h-prepare" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#16A34A;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e7" edge="1" parent="lane-htx" source="h-prepare" target="h-ship" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#16A34A;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e8" edge="1" parent="lane-htx" source="h-ship" target="h-deliver" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#16A34A;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e9" edge="1" parent="1" source="h-deliver" target="c-receive" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563EB;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="c-receive" target="b-reconcile" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#4338CA;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e11" value="Khớp tiền COD" edge="1" parent="lane-be" source="b-reconcile" target="b-complete-dual" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#16A34A;fontStyle=1;fontSize=10;exitX=1;exitY=0.5;entryX=1;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="268" y="635" />
+              <mxPoint x="268" y="1225" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e12" value="Lệch tiền COD" edge="1" parent="lane-be" source="b-reconcile" target="b-disputed" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#D97706;fontStyle=1;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e13" value="Hoặc báo sự cố" edge="1" parent="lane-customer" source="c-receive" target="c-report" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1;strokeColor=#D97706;fontSize=10;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e14" edge="1" parent="1" source="c-report" target="b-disputed" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#D97706;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e15" edge="1" parent="1" source="b-disputed" target="h-evidence" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#D97706;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e16" edge="1" parent="1" source="h-evidence" target="a-assign" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#DC2626;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e17" edge="1" parent="lane-admin" source="a-assign" target="a-dec" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#DC2626;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e18" edge="1" parent="lane-admin" source="a-dec" target="a-opt1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#15803D;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" edge="1" parent="1" source="a-opt1" target="b-apply-res" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#15803D;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e20" edge="1" parent="1" source="a-opt2" target="b-apply-res" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#2563EB;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e21" edge="1" parent="1" source="a-opt3" target="b-apply-res" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#CA8A04;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e22" edge="1" parent="lane-be" source="b-apply-res" target="b-complete-dual" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#475569;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e23" edge="1" parent="lane-be" source="b-complete-dual" target="b-end" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1E293B;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+
+  <diagram id="sequence-order-dispute" name="2. Biểu đồ Tuần tự (Sequence)">
+    <mxGraphModel dx="1422" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1280" pageHeight="1260" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- Title -->
+        <mxCell id="seq-title" value="BIỂU ĐỒ TUẦN TỰ — ĐẶT HÀNG COD, ĐỐI CHIẾU 2 PHÍA &amp; ADMIN XỬ LÝ TRANH CHẤP" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontSize=15;fontStyle=1;fontColor=#14532D;" vertex="1" parent="1">
+          <mxGeometry x="40" y="10" width="1180" height="35" as="geometry" />
+        </mxCell>
+
+        <!-- Lifelines -->
+        <mxCell id="ll-cust" value="Customer" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#EFF6FF;strokeColor=#2563EB;fontStyle=1;size=40;" vertex="1" parent="1">
+          <mxGeometry x="60" y="60" width="130" height="1140" as="geometry" />
+        </mxCell>
+        <mxCell id="ll-htx" value="HTX (Gian hàng)" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#F0FDF4;strokeColor=#16A34A;fontStyle=1;size=40;" vertex="1" parent="1">
+          <mxGeometry x="300" y="60" width="130" height="1140" as="geometry" />
+        </mxCell>
+        <mxCell id="ll-be" value="Backend API" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#F8FAFC;strokeColor=#475569;fontStyle=1;size=40;" vertex="1" parent="1">
+          <mxGeometry x="550" y="60" width="140" height="1140" as="geometry" />
+        </mxCell>
+        <mxCell id="ll-db" value="PostgreSQL" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#EEF2FF;strokeColor=#4F46E5;fontStyle=1;size=40;" vertex="1" parent="1">
+          <mxGeometry x="810" y="60" width="130" height="1140" as="geometry" />
+        </mxCell>
+        <mxCell id="ll-admin" value="Admin" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=1;collapsible=0;recursiveResize=0;outlineConnect=0;fillColor=#FEF2F2;strokeColor=#DC2626;fontStyle=1;size=40;" vertex="1" parent="1">
+          <mxGeometry x="1060" y="60" width="130" height="1140" as="geometry" />
+        </mxCell>
+
+        <!-- Combined Fragment: Reconcile ALT -->
+        <mxCell id="frag-alt1" value="alt" style="shape=umlFrame;whiteSpace=wrap;html=1;width=50;height=24;fillColor=none;strokeColor=#4338CA;strokeWidth=1.5;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="45" y="475" width="1175" height="695" as="geometry" />
+        </mxCell>
+        <mxCell id="frag-alt1-lbl1" value="[Trường hợp 1: Số tiền COD 2 bên khớp tổng đơn]" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;fontSize=11;fontColor=#15803D;" vertex="1" parent="1">
+          <mxGeometry x="105" y="478" width="360" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="frag-alt1-div" value="" style="line;strokeWidth=1;dashed=1;strokeColor=#4338CA;" vertex="1" parent="1">
+          <mxGeometry x="45" y="575" width="1175" height="10" as="geometry" />
+        </mxCell>
+        <mxCell id="frag-alt1-lbl2" value="[Trường hợp 2: Lệch số tiền COD HOẶC Customer/HTX mở tranh chấp]" style="text;html=1;align=left;verticalAlign=middle;fontStyle=1;fontSize=11;fontColor=#B45309;" vertex="1" parent="1">
+          <mxGeometry x="60" y="586" width="460" height="22" as="geometry" />
+        </mxCell>
+
+        <!-- Nested Combined Fragment: Admin 3 Resolutions -->
+        <mxCell id="frag-alt2" value="alt" style="shape=umlFrame;whiteSpace=wrap;html=1;width=45;height=22;fillColor=none;strokeColor=#DC2626;strokeWidth=1.5;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="520" y="835" width="680" height="315" as="geometry" />
+        </mxCell>
+        <mxCell id="frag-alt2-l1" value="[1. CONFIRM_TRANSACTION (≥1 bằng chứng &amp; tiền khớp)]" style="text;html=1;align=left;fontStyle=1;fontSize=10;fontColor=#15803D;" vertex="1" parent="1">
+          <mxGeometry x="575" y="837" width="380" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="frag-alt2-d1" value="" style="line;strokeWidth=1;dashed=1;strokeColor=#DC2626;" vertex="1" parent="1">
+          <mxGeometry x="520" y="940" width="680" height="10" as="geometry" />
+        </mxCell>
+        <mxCell id="frag-alt2-l2" value="[2. RESUME_DELIVERY]" style="text;html=1;align=left;fontStyle=1;fontSize=10;fontColor=#1D4ED8;" vertex="1" parent="1">
+          <mxGeometry x="535" y="950" width="220" height="20" as="geometry" />
+        </mxCell>
+        <mxCell id="frag-alt2-d2" value="" style="line;strokeWidth=1;dashed=1;strokeColor=#DC2626;" vertex="1" parent="1">
+          <mxGeometry x="520" y="1040" width="680" height="10" as="geometry" />
+        </mxCell>
+        <mxCell id="frag-alt2-l3" value="[3. RESUME_VERIFICATION]" style="text;html=1;align=left;fontStyle=1;fontSize=10;fontColor=#A16207;" vertex="1" parent="1">
+          <mxGeometry x="535" y="1050" width="220" height="20" as="geometry" />
+        </mxCell>
+
+        <!-- MESSAGES: PHASE 1 - ORDER & DELIVERY -->
+        <mxCell id="m1" value="1. POST /api/orders (checkoutRequestId, địa chỉ, COD)" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#2563EB;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="125" y="135" as="sourcePoint" />
+            <mxPoint x="620" y="135" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m2" value="2. Khóa Product, INSERT orders (PENDING) + order_items (trigger trừ tồn kho)" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#4F46E5;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="170" as="sourcePoint" />
+            <mxPoint x="875" y="170" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m3" value="3. Trả danh sách đơn PENDING + Thông báo SSE cho HTX" style="html=1;verticalAlign=bottom;endArrow=open;dashed=1;rounded=0;strokeColor=#475569;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="205" as="sourcePoint" />
+            <mxPoint x="125" y="205" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m4" value="4. Xác nhận → Chuẩn bị → Giao hàng (CONFIRMED → PREPARING → SHIPPING)" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#16A34A;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="365" y="255" as="sourcePoint" />
+            <mxPoint x="620" y="255" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m5" value="5. Cập nhật trạng thái + OrderStatusHistory" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#4F46E5;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="285" as="sourcePoint" />
+            <mxPoint x="875" y="285" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m6" value="6. POST /api/htx/orders/{id}/delivered (đã giao + số tiền COD đã thu)" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#15803D;fontStyle=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="365" y="335" as="sourcePoint" />
+            <mxPoint x="620" y="335" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m7" value="7. Lưu DELIVERED / PENDING_VERIFICATION + sellerCollectedAmount" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#4F46E5;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="365" as="sourcePoint" />
+            <mxPoint x="875" y="365" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m8" value="8. Thông báo yêu cầu Customer xác nhận nhận hàng &amp; COD" style="html=1;verticalAlign=bottom;endArrow=open;dashed=1;rounded=0;strokeColor=#2563EB;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="395" as="sourcePoint" />
+            <mxPoint x="125" y="395" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <mxCell id="m9" value="9. Customer xác nhận nhận hàng &amp; số tiền COD đã trả" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#2563EB;fontStyle=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="125" y="440" as="sourcePoint" />
+            <mxPoint x="620" y="440" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- ALT 1 - MATCH -->
+        <mxCell id="m10" value="10a. Đối chiếu khớp → UPDATE COMPLETED / PAID (DUAL_CONFIRMATION)" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#15803D;fontStyle=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="525" as="sourcePoint" />
+            <mxPoint x="875" y="525" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m11" value="10b. Thông báo hoàn tất đơn &amp; ghi nhận doanh thu" style="html=1;verticalAlign=bottom;endArrow=open;dashed=1;rounded=0;strokeColor=#15803D;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="555" as="sourcePoint" />
+            <mxPoint x="125" y="555" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- ALT 2 - DISPUTE -->
+        <mxCell id="m12" value="11. Tự động hoặc thủ công: UPDATE Order = DISPUTED, INSERT OrderDispute (OPEN)" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#D97706;fontStyle=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="635" as="sourcePoint" />
+            <mxPoint x="875" y="635" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m13" value="12. Gửi bằng chứng (Ảnh / Tài liệu / Văn bản) &amp; trao đổi qua Chat" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#D97706;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="125" y="680" as="sourcePoint" />
+            <mxPoint x="620" y="680" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m14" value="13. HTX bổ sung bằng chứng giao hàng / thu tiền" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#D97706;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="365" y="715" as="sourcePoint" />
+            <mxPoint x="620" y="715" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m15" value="14. Nhận xử lý tranh chấp (assignToAdmin → IN_REVIEW) &amp; xem bằng chứng/chat" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#DC2626;fontStyle=1;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1125" y="765" as="sourcePoint" />
+            <mxPoint x="620" y="765" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m16" value="15. Lưu assigned_to &amp; status = IN_REVIEW" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#4F46E5;fontSize=11;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="800" as="sourcePoint" />
+            <mxPoint x="875" y="800" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- ADMIN RESOLUTION BRANCH 1 -->
+        <mxCell id="m17" value="resolveDispute(CONFIRM_TRANSACTION, amount, note)" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#15803D;fontSize=10;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1125" y="880" as="sourcePoint" />
+            <mxPoint x="620" y="880" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m18" value="Order=COMPLETED/PAID (ADMIN), Dispute=RESOLVED" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#4F46E5;fontSize=10;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="915" as="sourcePoint" />
+            <mxPoint x="875" y="915" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- ADMIN RESOLUTION BRANCH 2 -->
+        <mxCell id="m19" value="resolveDispute(RESUME_DELIVERY, note)" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#1D4ED8;fontSize=10;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1125" y="990" as="sourcePoint" />
+            <mxPoint x="620" y="990" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m20" value="Order=SHIPPING/UNPAID, Dispute=RESOLVED" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#4F46E5;fontSize=10;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="1020" as="sourcePoint" />
+            <mxPoint x="875" y="1020" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- ADMIN RESOLUTION BRANCH 3 -->
+        <mxCell id="m21" value="resolveDispute(RESUME_VERIFICATION, note)" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#A16207;fontSize=10;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1125" y="1090" as="sourcePoint" />
+            <mxPoint x="620" y="1090" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="m22" value="Order=DELIVERED (xác nhận lại), Dispute=RESOLVED" style="html=1;verticalAlign=bottom;endArrow=block;rounded=0;strokeColor=#4F46E5;fontSize=10;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="620" y="1120" as="sourcePoint" />
+            <mxPoint x="875" y="1120" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

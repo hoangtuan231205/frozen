@@ -1,0 +1,14 @@
+# Rust / Cargo build outputs
+/target/
+**/*.rs.bk
+
+# wasm-pack output
+/web/pkg/
+/pkg/
+
+# Node / OS / Editor
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
