@@ -6,8 +6,9 @@
 /web/pkg/
 /pkg/
 
-# Node / OS / Editor
+# Node / OS / Editor / Test artifacts
 node_modules/
+.playwright-mcp/
 .DS_Store
 Thumbs.db
 desktop.ini

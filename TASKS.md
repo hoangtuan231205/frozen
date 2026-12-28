@@ -8,7 +8,7 @@
 
 | Mã Task | Tên nhiệm vụ | Trạng thái | Phụ thuộc | Handoff DEV |
 |---|---|---|---|---|
-| `TASK-001` | Scaffold Rust/Wasm, game loop, resize canvas, quản lý 2 scene & chuyển cảnh không reload | `Blocked` *(chờ duyệt Git init & cài Rust/Wasm toolchain)* | — | `docs/handoffs/TASK-001-DEV.md` |
+| `TASK-001` | Scaffold Rust/Wasm, game loop, resize canvas, quản lý 2 scene & chuyển cảnh không reload | `Review` | — | `docs/handoffs/TASK-001-DEV.md` |
 | `TASK-002` | Cảnh trong nhà: cửa kính 85–90%, tuyết ngoài trời, hà hơi tạo sương, vẽ xóa sương & mờ dần | `Todo` | `TASK-001` | `docs/handoffs/TASK-002-DEV.md` |
 | `TASK-003` | Cảnh ngoài trời: gom tuyết thành quả cầu, dấu vết trên nền tuyết, kéo thả quả cầu tự tạo | `Todo` | `TASK-001` | `docs/handoffs/TASK-003-DEV.md` |
 | `TASK-004` | Xếp 2 hoặc 3 quả cầu thành người tuyết, luật kích thước & sụp đổ kèm bụi tuyết | `Todo` | `TASK-003` | `docs/handoffs/TASK-004-DEV.md` |
@@ -20,7 +20,7 @@
 ## Chi tiết từng Task
 
 ### TASK-001 — Scaffold Rust/Wasm, game loop, resize canvas, quản lý 2 scene & chuyển cảnh không reload
-- **Trạng thái:** `Blocked` *(chờ Project Owner xác nhận khởi tạo Git repo + cài đặt Rust/Wasm toolchain)*
+- **Trạng thái:** `Review` *(nhánh `feat/task-001-rust-wasm-scaffold`, baseline `c445dc6`, chờ Project Owner phê duyệt / Codex review)*
 - **Phạm vi file (`Locked Scope`):**
   - `.gitignore`
   - `Cargo.toml`, `Cargo.lock`
