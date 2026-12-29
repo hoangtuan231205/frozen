@@ -22,6 +22,7 @@ import {
   type SnowDustParticle,
   type Snowman,
 } from "./snowman.ts";
+import { GROOVE_RECOVERY_RATE, SnowSurface } from "./snowSurface.ts";
 
 export interface SnowfieldBounds {
   readonly width: number;
@@ -37,6 +38,9 @@ export interface Snowball {
   ny: number;
   radiusNorm: number;
   rollAngle: number;
+  rollX?: number;
+  rollY?: number;
+  shapeSeed?: number;
 }
 
 export interface SnowballScreen {
@@ -51,6 +55,7 @@ export interface SnowTrackSegment {
   readonly nx1: number;
   readonly ny1: number;
   readonly widthNorm: number;
+  alpha?: number;
 }
 
 export interface RollPuff {
@@ -195,6 +200,7 @@ interface WorldSnapshot {
   readonly ducks: SnowDuck[];
   readonly fallingBalls: FallingBall[];
   readonly tracks: SnowTrackSegment[];
+  readonly surfaceState: { readonly depth: Float32Array; readonly ambientDepth: number };
 }
 
 interface ActiveToolAction {
@@ -214,6 +220,8 @@ interface ActiveRoll {
   puffAccumPx: number;
 }
 
+type ExistingDragMode = "undecided" | "roll_existing" | "lift_stack";
+
 interface ActiveDrag {
   readonly pointerId: number;
   readonly preSnapshot: WorldSnapshot;
@@ -222,12 +230,24 @@ interface ActiveDrag {
   offsetY: number;
   readonly originNx: number;
   readonly originNy: number;
+  readonly originRadiusNorm: number;
+  readonly originRollAngle: number;
+  readonly originRollX: number;
+  readonly originRollY: number;
+  readonly originScreenY: number;
+  lastPtrX: number | null;
+  lastPtrY: number | null;
+  lastTrackX: number | null;
+  lastTrackY: number | null;
+  puffAccumPx: number;
+  mode: ExistingDragMode;
   moved: boolean;
 }
 
 /**
- * Pure TypeScript outdoor snowball gathering, track, drag/drop, snowman stacking,
- * duck mold, snowman accessories, erase, and Undo state (TASK-003 + TASK-004 + TASK-005).
+ * Pure TypeScript outdoor snowball gathering, snow surface accumulation, re-rolling,
+ * 2D directional roll, drag/drop, snowman stacking/collapse, duck mold, accessories,
+ * erase, and Undo state (TASK-003..007).
  */
 export class SnowballWorld {
   readonly balls: Snowball[] = [];
@@ -237,6 +257,7 @@ export class SnowballWorld {
   readonly tracks: SnowTrackSegment[] = [];
   readonly puffs: RollPuff[] = [];
   readonly dust: SnowDustParticle[] = [];
+  readonly surface: SnowSurface = new SnowSurface();
 
   private _tool: OutdoorTool = "snow";
   private _selectedAccessory: AccessoryKind = "hat";
@@ -299,6 +320,7 @@ export class SnowballWorld {
         ball: { ...f.ball },
       })),
       tracks: this.tracks.map((t) => ({ ...t })),
+      surfaceState: this.surface.cloneState(),
     };
   }
 
@@ -309,7 +331,7 @@ export class SnowballWorld {
     }
   }
 
-  /** Restores the last completed action (including any in-flight fallingBalls) without duplicating or losing snowballs. */
+  /** Restores the last completed action (including fallingBalls & snow surface) without duplicating or losing snowballs. */
   undo(): boolean {
     const prev = this.undoStack.pop();
     if (!prev) return false;
@@ -333,6 +355,8 @@ export class SnowballWorld {
 
     this.tracks.length = 0;
     this.tracks.push(...prev.tracks);
+
+    this.surface.restoreState(prev.surfaceState);
     return true;
   }
 
@@ -427,6 +451,7 @@ export class SnowballWorld {
         this.balls.push(hit);
       }
       const screen = snowballToScreen(hit, bounds);
+      const ptr = clampPointerToSnowfield(point.x, point.y, bounds);
       this.activeDrag = {
         pointerId: point.pointerId,
         preSnapshot,
@@ -435,6 +460,17 @@ export class SnowballWorld {
         offsetY: screen.y - point.y,
         originNx: hit.nx,
         originNy: hit.ny,
+        originRadiusNorm: hit.radiusNorm,
+        originRollAngle: hit.rollAngle,
+        originRollX: hit.rollX ?? 0,
+        originRollY: hit.rollY ?? 0,
+        originScreenY: screen.y,
+        lastPtrX: ptr.x,
+        lastPtrY: ptr.y,
+        lastTrackX: screen.x,
+        lastTrackY: screen.y,
+        puffAccumPx: 0,
+        mode: "undecided",
         moved: false,
       };
       return;
@@ -459,23 +495,172 @@ export class SnowballWorld {
     };
   }
 
+  private recordRollTrackAndSurface(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    radiusNorm: number,
+    radiusPx: number,
+    bounds: SnowfieldBounds,
+  ): void {
+    const nx0 = x0 / bounds.width;
+    const ny0 = (y0 - bounds.topY) / bounds.height;
+    const nx1 = x1 / bounds.width;
+    const ny1 = (y1 - bounds.topY) / bounds.height;
+
+    this.tracks.push({
+      nx0,
+      ny0,
+      nx1,
+      ny1,
+      widthNorm: radiusNorm * 1.15,
+      alpha: 1,
+    });
+    if (this.tracks.length > MAX_TRACK_SEGMENTS) {
+      this.tracks.splice(0, this.tracks.length - MAX_TRACK_SEGMENTS);
+    }
+
+    this.surface.carveSegment(
+      nx0,
+      ny0,
+      nx1,
+      ny1,
+      (radiusPx * 0.72) / bounds.width,
+      (radiusPx * 0.72) / bounds.height,
+    );
+  }
+
+  private advanceDirectionalRoll(
+    ball: Snowball,
+    dx: number,
+    dy: number,
+    radiusPx: number,
+  ): void {
+    const denom = Math.max(10, radiusPx);
+    ball.rollX = (ball.rollX ?? 0) + dx / denom;
+    ball.rollY = (ball.rollY ?? 0) + dy / denom;
+    // Rotate clockwise when moving right (dx > 0), counter-clockwise when moving left (dx < 0)
+    ball.rollAngle += (dx / denom) * 0.85;
+  }
+
   onPointerMove(point: PointerPoint, viewport: Viewport): void {
     const bounds = computeSnowfieldBounds(viewport);
 
     if (this.activeDrag && this.activeDrag.pointerId === point.pointerId) {
-      const ball = this.balls.find((b) => b.id === this.activeDrag!.ballId);
+      const drag = this.activeDrag;
+      const ball = this.balls.find((b) => b.id === drag.ballId);
       if (!ball) return;
 
       const radiusPx = radiusNormToPx(ball.radiusNorm, bounds);
-      const targetX = point.x + this.activeDrag.offsetX;
-      const targetY = point.y + this.activeDrag.offsetY;
-      // Allow lifting existing snowballs above the horizon to stack tier 3 (including mobile landscape)
+      const targetX = point.x + drag.offsetX;
+      const targetY = point.y + drag.offsetY;
       const clamped = clampDragToViewportNorm(targetX, targetY, radiusPx, bounds);
+
       if (Math.abs(clamped.nx - ball.nx) > 1e-4 || Math.abs(clamped.ny - ball.ny) > 1e-4) {
-        this.activeDrag.moved = true;
+        drag.moved = true;
       }
-      ball.nx = clamped.nx;
-      ball.ny = clamped.ny;
+
+      // Distinguish lifting to stack vs rolling an existing snowball on open snowfield
+      const liftedAboveSnowfield = clamped.clampedY < bounds.topY + radiusPx * 0.55;
+      const liftedUpward = clamped.clampedY < drag.originScreenY - Math.max(16, radiusPx * 0.65);
+      const nearStackTarget =
+        findStackTarget(
+          ball,
+          { x: clamped.clampedX, y: clamped.clampedY, radius: radiusPx },
+          this.balls,
+          this.snowmen,
+          bounds,
+        ) !== null;
+
+      if (liftedAboveSnowfield || liftedUpward || nearStackTarget) {
+        drag.mode = "lift_stack";
+      } else if (drag.mode === "undecided") {
+        drag.mode = "roll_existing";
+      }
+
+      if (drag.mode === "lift_stack") {
+        // Lifting/stacking: move freely without growing or carving snow
+        ball.nx = clamped.nx;
+        ball.ny = clamped.ny;
+        drag.lastPtrX = null;
+        drag.lastPtrY = null;
+        drag.lastTrackX = null;
+        drag.lastTrackY = null;
+        return;
+      }
+
+      // Rolling existing snowball on snowfield: grow by actual distance, rotate directionally, carve snow
+      const ptr = clampPointerToSnowfield(point.x, point.y, bounds);
+      if (drag.lastPtrX === null || drag.lastPtrY === null) {
+        drag.lastPtrX = ptr.x;
+        drag.lastPtrY = ptr.y;
+        const groundPos = clampToSnowfieldNorm(targetX, targetY, radiusPx, bounds);
+        ball.nx = groundPos.nx;
+        ball.ny = groundPos.ny;
+        drag.lastTrackX = groundPos.clampedX;
+        drag.lastTrackY = groundPos.clampedY;
+        return;
+      }
+
+      const dx = ptr.x - drag.lastPtrX;
+      const dy = ptr.y - drag.lastPtrY;
+      const deltaDist = Math.hypot(dx, dy);
+      drag.lastPtrX = ptr.x;
+      drag.lastPtrY = ptr.y;
+
+      if (deltaDist <= 1e-6) {
+        return;
+      }
+
+      const growth = (deltaDist / bounds.minSide) * GROWTH_PER_NORM_DIST;
+      ball.radiusNorm = Math.min(MAX_RADIUS_NORM, ball.radiusNorm + growth);
+      const updatedRadiusPx = radiusNormToPx(ball.radiusNorm, bounds);
+      const updatedPos = clampToSnowfieldNorm(targetX, targetY, updatedRadiusPx, bounds);
+      ball.nx = updatedPos.nx;
+      ball.ny = updatedPos.ny;
+      this.advanceDirectionalRoll(ball, dx, dy, updatedRadiusPx);
+
+      if (drag.lastTrackX === null || drag.lastTrackY === null) {
+        drag.lastTrackX = updatedPos.clampedX;
+        drag.lastTrackY = updatedPos.clampedY;
+      } else {
+        const trackDist = Math.hypot(
+          updatedPos.clampedX - drag.lastTrackX,
+          updatedPos.clampedY - drag.lastTrackY,
+        );
+        if (trackDist >= 4) {
+          this.recordRollTrackAndSurface(
+            drag.lastTrackX,
+            drag.lastTrackY,
+            updatedPos.clampedX,
+            updatedPos.clampedY,
+            ball.radiusNorm,
+            updatedRadiusPx,
+            bounds,
+          );
+          drag.lastTrackX = updatedPos.clampedX;
+          drag.lastTrackY = updatedPos.clampedY;
+        }
+      }
+
+      drag.puffAccumPx += deltaDist;
+      if (drag.puffAccumPx >= 18) {
+        drag.puffAccumPx = 0;
+        const dirX = dx / deltaDist;
+        this.puffs.push({
+          nx: updatedPos.nx,
+          ny: Math.min(1, updatedPos.ny + (updatedRadiusPx * 0.65) / bounds.height),
+          vx: -dirX * 18 + Math.sin(ball.rollAngle * 3.1) * 10,
+          vy: -16 - Math.abs(Math.cos(ball.rollAngle * 2.3)) * 12,
+          radius: Math.max(2, updatedRadiusPx * 0.14),
+          life: 0,
+          maxLife: 0.35,
+        });
+        if (this.puffs.length > MAX_ROLL_PUFFS) {
+          this.puffs.splice(0, this.puffs.length - MAX_ROLL_PUFFS);
+        }
+      }
       return;
     }
 
@@ -523,12 +708,16 @@ export class SnowballWorld {
         const initRadiusPx = radiusNormToPx(MIN_RADIUS_NORM, bounds);
         const startPos = clampToSnowfieldNorm(prevPtrX, prevPtrY, initRadiusPx, bounds);
         const initPos = clampToSnowfieldNorm(ptr.x, ptr.y, initRadiusPx, bounds);
+        const ballId = this.nextBallId++;
         roll.ball = {
-          id: this.nextBallId++,
+          id: ballId,
           nx: initPos.nx,
           ny: initPos.ny,
           radiusNorm: MIN_RADIUS_NORM,
           rollAngle: 0,
+          rollX: 0,
+          rollY: 0,
+          shapeSeed: ballId,
         };
         roll.lastTrackX = startPos.clampedX;
         roll.lastTrackY = startPos.clampedY;
@@ -544,9 +733,12 @@ export class SnowballWorld {
         const updatedPos = clampToSnowfieldNorm(ptr.x, ptr.y, updatedRadiusPx, bounds);
         roll.ball.nx = updatedPos.nx;
         roll.ball.ny = updatedPos.ny;
-        roll.ball.rollAngle += effectiveDeltaPx / Math.max(10, updatedRadiusPx);
+        if (effectiveDeltaPx > 0) {
+          const scale = effectiveDeltaPx / deltaDist;
+          this.advanceDirectionalRoll(roll.ball, dx * scale, dy * scale, updatedRadiusPx);
+        }
 
-        // Record compacted snow track segment behind the rolling ball
+        // Record compacted snow track segment & carve 2D snow surface behind the rolling ball
         if (roll.lastTrackX === null || roll.lastTrackY === null) {
           roll.lastTrackX = updatedPos.clampedX;
           roll.lastTrackY = updatedPos.clampedY;
@@ -556,16 +748,15 @@ export class SnowballWorld {
             updatedPos.clampedY - roll.lastTrackY,
           );
           if (trackDist >= 4) {
-            this.tracks.push({
-              nx0: roll.lastTrackX / bounds.width,
-              ny0: (roll.lastTrackY - bounds.topY) / bounds.height,
-              nx1: updatedPos.nx,
-              ny1: updatedPos.ny,
-              widthNorm: roll.ball.radiusNorm * 1.15,
-            });
-            if (this.tracks.length > MAX_TRACK_SEGMENTS) {
-              this.tracks.splice(0, this.tracks.length - MAX_TRACK_SEGMENTS);
-            }
+            this.recordRollTrackAndSurface(
+              roll.lastTrackX,
+              roll.lastTrackY,
+              updatedPos.clampedX,
+              updatedPos.clampedY,
+              roll.ball.radiusNorm,
+              updatedRadiusPx,
+              bounds,
+            );
             roll.lastTrackX = updatedPos.clampedX;
             roll.lastTrackY = updatedPos.clampedY;
           }
@@ -887,19 +1078,28 @@ export class SnowballWorld {
     }
 
     if (this.activeDrag && this.activeDrag.pointerId === pointerId) {
-      const ball = this.balls.find((b) => b.id === this.activeDrag!.ballId);
+      const drag = this.activeDrag;
+      const ball = this.balls.find((b) => b.id === drag.ballId);
       if (ball) {
-        ball.nx = this.activeDrag.originNx;
-        ball.ny = this.activeDrag.originNy;
+        ball.nx = drag.originNx;
+        ball.ny = drag.originNy;
+        ball.radiusNorm = drag.originRadiusNorm;
+        ball.rollAngle = drag.originRollAngle;
+        ball.rollX = drag.originRollX;
+        ball.rollY = drag.originRollY;
       }
+      this.tracks.length = 0;
+      this.tracks.push(...drag.preSnapshot.tracks);
+      this.surface.restoreState(drag.preSnapshot.surfaceState);
       this.activeDrag = null;
       return;
     }
 
     if (this.activeRoll && this.activeRoll.pointerId === pointerId) {
-      // Roll back tracks carved during the cancelled roll; do not push Undo history
+      // Roll back tracks & snow surface carved during the cancelled roll; do not push Undo history
       this.tracks.length = 0;
       this.tracks.push(...this.activeRoll.preSnapshot.tracks);
+      this.surface.restoreState(this.activeRoll.preSnapshot.surfaceState);
       this.activeRoll = null;
     }
   }
@@ -915,11 +1115,37 @@ export class SnowballWorld {
     if (this.activeDrag) {
       this.activeDrag.offsetX = 0;
       this.activeDrag.offsetY = 0;
+      this.activeDrag.lastPtrX = null;
+      this.activeDrag.lastPtrY = null;
+      this.activeDrag.lastTrackX = null;
+      this.activeDrag.lastTrackY = null;
     }
   }
 
   update(dt: number): void {
     if (dt <= 0) return;
+
+    // Passive snowfall fills carved grooves & accumulates smoothly (including around snowman/duck feet)
+    const anchors: Array<{ nx: number; ny: number }> = [];
+    for (const sm of this.snowmen) {
+      anchors.push({ nx: sm.baseNx, ny: sm.baseNy });
+    }
+    for (const d of this.ducks) {
+      anchors.push({ nx: d.nx, ny: d.ny });
+    }
+    this.surface.update(dt, anchors);
+
+    // Smoothly fade carved snow tracks as falling snow fills the grooves
+    const trackFade = GROOVE_RECOVERY_RATE * 1.45 * dt;
+    for (let i = this.tracks.length - 1; i >= 0; i -= 1) {
+      const seg = this.tracks[i]!;
+      const nextAlpha = (seg.alpha ?? 1) - trackFade;
+      if (nextAlpha <= 0.02) {
+        this.tracks.splice(i, 1);
+      } else {
+        seg.alpha = nextAlpha;
+      }
+    }
 
     for (const snowman of this.snowmen) {
       if (snowman.settleProgress < 1) {

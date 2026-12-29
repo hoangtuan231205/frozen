@@ -15,6 +15,7 @@
 | `TASK-004` | Xếp 2 hoặc 3 quả cầu thành người tuyết, luật kích thước & sụp đổ kèm bụi tuyết | `Done (có điều kiện)` | `TASK-003` | `docs/handoffs/TASK-004-DEV.md` |
 | `TASK-005` | Khuôn vịt, phụ kiện, undo/xóa, giữ trạng thái khi chuyển cảnh | `Done (có điều kiện)` | `TASK-002`, `TASK-004` | `docs/handoffs/TASK-005-DEV.md` |
 | `TASK-006` | Hoàn thiện animation, tuyết theo lớp/gió, tối ưu hiệu năng & trải nghiệm chuột/touch | `Done (có điều kiện)` | `TASK-005` | `docs/handoffs/TASK-006-DEV.md` |
+| `TASK-007` | Snow Physics & Organic Snowball: tích tụ/phục hồi mặt tuyết, lăn tiếp quả cũ, hướng lăn 2D, quả tuyết hữu cơ & sụp đổ thực sự | `In Progress` | `TASK-006` | `docs/handoffs/TASK-007-DEV.md` |
 
 ---
 
@@ -118,3 +119,19 @@
   3. Kiểm tra hiệu năng ổn định (FPS mượt, không cấp phát thừa mỗi frame, không rò rỉ bộ nhớ/listener).
   4. Trải nghiệm nhất quán trên cả chuột desktop và cảm ứng iPhone/Android (dọc/ngang, không bị kéo cuộn trang hay chọn chữ ngoài ý muốn).
 - **Kiểm thử thực tế:** `npm run typecheck`, `npm test`, `npm run build`, kiểm thử hiệu năng & tương tác chuột/touch trên trình duyệt.
+
+---
+
+### TASK-007 — Snow Physics & Organic Snowball
+- **Trạng thái:** `Review` *(nhánh `feat/task-007-snow-physics-organic`, baseline `fc7bccb`)*
+- **Phạm vi file (`Locked Scope`):**
+  - `src/scenes/snowSurface.ts`, `src/scenes/snowSurface.test.ts`
+  - `src/scenes/snowBall.ts`, `src/scenes/snowBall.test.ts`, `src/scenes/snowman.ts`, `src/scenes/snowman.test.ts`, `src/scenes/outdoor.ts`
+  - `package.json` *(chạy test, 0 dependency mới)*
+  - `TASKS.md`, `docs/handoffs/TASK-007-DEV.md`, `docs/handoffs/TASK-007-media/*`
+- **Tiêu chí nghiệm thu:**
+  1. Mô hình độ dày tuyết 2D trên bãi tuyết: lăn cầu làm mỏng tuyết & tạo rãnh; tuyết rơi liên tục lấp dần rãnh và tích tụ mượt có giới hạn (kể cả khi đứng yên và quanh chân người tuyết/vịt); Undo/cancel khôi phục đúng mặt tuyết.
+  2. Nhả ra rồi bấm giữ lại quả cầu cũ để lăn tiếp trên bãi tuyết giúp quả tiếp tục lớn dần và tạo rãnh mà không sinh quả mới; tách biệt rõ với nhấc lên ghép tầng (không tăng kích thước/không tạo rãnh khi đưa vào vùng ghép).
+  3. Chiều quay & texture quả cầu bám đúng vector di chuyển 2D `(dx, dy)` (đổi chiều khi kéo ngược/chéo, đứng yên thì dừng, không nhảy khi chạm lại/resize).
+  4. Quả cầu tuyết hữu cơ theo Ảnh 2 (viền hơi méo ổn định theo seed, trắng đục mịn, không bóng nhựa, giữ bán kính logic cho vật lý).
+  5. Thả quả lớn lên chồng hai quả nhỏ hoặc thả lệch tiếp xúc từ trên làm sụp chồng thực sự (không xuyên qua nhau, tách rơi nảy kèm bụi tuyết, bảo toàn số quả); thả ở khoảng trống không phá chồng khác.

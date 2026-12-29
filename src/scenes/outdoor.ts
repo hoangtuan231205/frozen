@@ -10,6 +10,7 @@ import {
 } from "./snowBall.ts";
 import { snowmanTiersToScreen, type Snowman, type SnowmanTierScreen } from "./snowman.ts";
 import { ParallaxSnowfall } from "./snowfall.ts";
+import { INITIAL_SNOW_DEPTH, MAX_SNOW_DEPTH } from "./snowSurface.ts";
 
 /**
  * Outdoor snowfield scene (TASK-003..006):
@@ -58,17 +59,90 @@ export class OutdoorScene implements Scene {
     scale, path: null as Path2D | null,
   }));
   private lastTrack?: (typeof this.world.tracks)[number];
+  private lastTrackCount = 0;
   private trackWidth = 0;
   private trackHeight = 0;
+
+  private surfaceCanvas: HTMLCanvasElement | null = null;
+  private surfaceCtx: CanvasRenderingContext2D | null = null;
+  private surfaceImageData: ImageData | null = null;
+
+  private ensureSurfaceCanvas(): CanvasRenderingContext2D | null {
+    if (this.surfaceCtx) return this.surfaceCtx;
+    if (typeof document === "undefined") return null;
+    const { cols, rows } = this.world.surface;
+    const canvas = document.createElement("canvas");
+    canvas.width = cols;
+    canvas.height = rows;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    this.surfaceCanvas = canvas;
+    this.surfaceCtx = ctx;
+    this.surfaceImageData = ctx.createImageData(cols, rows);
+    return ctx;
+  }
+
+  private renderSnowSurface(ctx: CanvasRenderingContext2D, bounds: SnowfieldBounds): void {
+    const sCtx = this.ensureSurfaceCanvas();
+    if (!sCtx || !this.surfaceCanvas || !this.surfaceImageData) return;
+
+    const surface = this.world.surface;
+    if (surface.isDirty) {
+      const data = this.surfaceImageData.data;
+      const depth = surface.depth;
+      const ambient = surface.ambientDepth;
+
+      for (let i = 0; i < depth.length; i += 1) {
+        const d = depth[i] ?? ambient;
+        const offset = i * 4;
+        const delta = d - ambient;
+        if (delta < -0.015) {
+          // Thinned/carved snow groove: cool packed-ice recessed shadow
+          const strength = Math.min(1, (-delta) / 0.42);
+          data[offset] = 148;
+          data[offset + 1] = 180;
+          data[offset + 2] = 214;
+          data[offset + 3] = Math.round(strength * 125);
+        } else if (d > INITIAL_SNOW_DEPTH + 0.02) {
+          // Accumulated fresh powdery snow mound/drift
+          const strength = Math.min(1, (d - INITIAL_SNOW_DEPTH) / (MAX_SNOW_DEPTH - INITIAL_SNOW_DEPTH));
+          data[offset] = 250;
+          data[offset + 1] = 253;
+          data[offset + 2] = 255;
+          data[offset + 3] = Math.round(strength * 92);
+        } else {
+          data[offset] = 0;
+          data[offset + 1] = 0;
+          data[offset + 2] = 0;
+          data[offset + 3] = 0;
+        }
+      }
+      sCtx.putImageData(this.surfaceImageData, 0, 0);
+      surface.clearDirty();
+    }
+
+    ctx.save();
+    const prevSmoothing = ctx.imageSmoothingEnabled;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this.surfaceCanvas, 0, bounds.topY, bounds.width, bounds.height);
+    ctx.imageSmoothingEnabled = prevSmoothing;
+    ctx.restore();
+  }
 
   private renderTracks(ctx: CanvasRenderingContext2D, bounds: SnowfieldBounds): void {
     const tracks = this.world.tracks;
     const tail = tracks[tracks.length - 1];
     if (!tail) return;
 
-    // Undo and cancellation replace segments. Rebuild only on edits or resize.
-    if (this.lastTrack !== tail || this.trackWidth !== bounds.width || this.trackHeight !== bounds.height) {
+    // Undo, cancellation, or fading removes/replaces segments. Rebuild only on edits or resize.
+    if (
+      this.lastTrack !== tail ||
+      this.lastTrackCount !== tracks.length ||
+      this.trackWidth !== bounds.width ||
+      this.trackHeight !== bounds.height
+    ) {
       this.lastTrack = tail;
+      this.lastTrackCount = tracks.length;
       this.trackWidth = bounds.width;
       this.trackHeight = bounds.height;
       for (const band of this.grooves) {
@@ -105,7 +179,16 @@ export class OutdoorScene implements Scene {
         band.path = path;
       }
     }
+
+    // Average track visibility smoothly fades as snowfall recovers the grooves
+    let avgAlpha = 0;
+    for (const seg of tracks) {
+      avgAlpha += seg.alpha ?? 1;
+    }
+    avgAlpha = Math.max(0, Math.min(1, avgAlpha / tracks.length));
+
     ctx.save();
+    ctx.globalAlpha = avgAlpha;
     ctx.fillStyle = "rgba(100, 143, 185, 0.065)";
     for (const band of this.grooves) {
       if (band.path) ctx.fill(band.path);
@@ -117,12 +200,50 @@ export class OutdoorScene implements Scene {
     ctx.restore();
   }
 
+  /** Traces a stable, gently lumpy organic packed-snow contour around logical radius. */
+  private traceOrganicSnowballPath(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    radius: number,
+    rollAngle: number,
+    seed: number,
+  ): void {
+    const p1 = (seed * 1.73) % (Math.PI * 2);
+    const p2 = (seed * 2.91 + 1.1) % (Math.PI * 2);
+    const p3 = (seed * 4.17 + 2.3) % (Math.PI * 2);
+    const segments = 24;
+
+    ctx.beginPath();
+    for (let i = 0; i <= segments; i += 1) {
+      const theta = (i / segments) * Math.PI * 2;
+      const local = theta - rollAngle;
+      const lump =
+        1 +
+        0.042 * Math.sin(local * 2 + p1) +
+        0.028 * Math.cos(local * 3 + p2) +
+        0.016 * Math.sin(local * 5 + p3);
+      const r = radius * lump;
+      const px = x + Math.cos(theta) * r;
+      const py = y + Math.sin(theta) * r;
+      if (i === 0) {
+        ctx.moveTo(px, py);
+      } else {
+        ctx.lineTo(px, py);
+      }
+    }
+    ctx.closePath();
+  }
+
   private renderSnowballAt(
     ctx: CanvasRenderingContext2D,
     x: number,
     y: number,
     radius: number,
     rollAngle: number,
+    rollX: number,
+    rollY: number,
+    shapeSeed: number,
     isActive: boolean,
     drawGroundShadow: boolean,
   ): void {
@@ -135,7 +256,7 @@ export class OutdoorScene implements Scene {
       ctx.ellipse(
         x,
         y + radius * 0.84,
-        radius * (isActive ? 0.94 : 0.88),
+        radius * (isActive ? 0.96 : 0.92),
         radius * 0.28,
         0,
         0,
@@ -145,37 +266,64 @@ export class OutdoorScene implements Scene {
     }
 
     const bodyY = y + liftY;
-    const grad = ctx.createRadialGradient(
-      x - radius * 0.32,
-      bodyY - radius * 0.34,
-      radius * 0.12,
-      x,
-      bodyY,
-      radius,
-    );
-    grad.addColorStop(0.0, "#ffffff");
-    grad.addColorStop(0.68, "#eef5fc");
-    grad.addColorStop(1.0, "#c8dcf0");
 
+    // Matte chalky packed-snow shading (soft diffused sky light, no plastic orb glare)
+    const grad = ctx.createRadialGradient(
+      x - radius * 0.22,
+      bodyY - radius * 0.3,
+      radius * 0.22,
+      x + radius * 0.08,
+      bodyY + radius * 0.14,
+      radius * 1.12,
+    );
+    grad.addColorStop(0.0, "#f7fbff");
+    grad.addColorStop(0.58, "#e6f0fa");
+    grad.addColorStop(1.0, "#b8cee6");
+
+    this.traceOrganicSnowballPath(ctx, x, bodyY, radius, rollAngle, shapeSeed);
     ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, bodyY, radius, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "rgba(176, 200, 224, 0.45)";
-    for (let i = 0; i < 3; i += 1) {
-      const a = rollAngle + i * 2.1;
-      const sx = x + Math.cos(a) * radius * 0.48;
-      const sy = bodyY + Math.sin(a) * radius * 0.36;
+    // Clip powdery snow texture clumps & dimples inside the organic contour, rolling with (rollX, rollY)
+    ctx.save();
+    ctx.clip();
+    const clumps: ReadonlyArray<[number, number, number, boolean]> = [
+      [0.4, -0.35, 0.14, false],
+      [1.7, 0.25, 0.12, true],
+      [2.9, -0.15, 0.15, false],
+      [4.1, 0.42, 0.11, true],
+      [5.2, -0.42, 0.13, false],
+      [0.95, 0.55, 0.1, true],
+    ];
+    for (let i = 0; i < clumps.length; i += 1) {
+      const [lon0, lat0, sizeRatio, isLight] = clumps[i]!;
+      const lon = lon0 + rollX + shapeSeed * 0.61;
+      const lat = Math.sin(lat0 + rollY * 0.85) * 1.15;
+      const z = Math.cos(lon) * Math.cos(lat);
+      if (z < -0.1) continue; // on back hemisphere
+      const sx = x + Math.sin(lon) * Math.cos(lat) * radius * 0.72;
+      const sy = bodyY + Math.sin(lat) * radius * 0.68;
+      const cr = Math.max(1.5, radius * sizeRatio * (0.65 + 0.35 * Math.max(0, z)));
+      const alpha = (0.18 + 0.26 * Math.max(0, z)).toFixed(2);
+      ctx.fillStyle = isLight
+        ? `rgba(255, 255, 255, ${alpha})`
+        : `rgba(156, 184, 214, ${alpha})`;
       ctx.beginPath();
-      ctx.arc(sx, sy, Math.max(1.4, radius * 0.075), 0, Math.PI * 2);
+      ctx.ellipse(sx, sy, cr * 1.15, cr * 0.85, rollAngle * 0.5 + i, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    ctx.strokeStyle = isActive ? "rgba(255, 255, 255, 0.92)" : "rgba(192, 212, 232, 0.65)";
-    ctx.lineWidth = isActive ? 2 : 1.25;
+    // Soft underside powdery ambient occlusion crescent
+    ctx.fillStyle = "rgba(138, 168, 202, 0.16)";
     ctx.beginPath();
-    ctx.arc(x, bodyY, radius, 0, Math.PI * 2);
+    ctx.ellipse(x + radius * 0.06, bodyY + radius * 0.78, radius * 0.92, radius * 0.36, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Soft powdery snow rim outline
+    this.traceOrganicSnowballPath(ctx, x, bodyY, radius, rollAngle, shapeSeed);
+    ctx.strokeStyle = isActive ? "rgba(255, 255, 255, 0.9)" : "rgba(174, 198, 224, 0.7)";
+    ctx.lineWidth = isActive ? 1.8 : 1.15;
     ctx.stroke();
 
     ctx.restore();
@@ -189,7 +337,18 @@ export class OutdoorScene implements Scene {
   ): void {
     const { x, y, radius } = snowballToScreen(ball, bounds, isActive);
     const onGround = y >= bounds.topY;
-    this.renderSnowballAt(ctx, x, y, radius, ball.rollAngle, isActive, onGround);
+    this.renderSnowballAt(
+      ctx,
+      x,
+      y,
+      radius,
+      ball.rollAngle,
+      ball.rollX ?? 0,
+      ball.rollY ?? 0,
+      ball.shapeSeed ?? ball.id,
+      isActive,
+      onGround,
+    );
   }
 
   private renderSnowman(
@@ -230,9 +389,35 @@ export class OutdoorScene implements Scene {
         tier.y + yOffset,
         tier.radius,
         tier.ball.rollAngle,
+        tier.ball.rollX ?? 0,
+        tier.ball.rollY ?? 0,
+        tier.ball.shapeSeed ?? tier.ball.id,
         false,
         i === 0,
       );
+    }
+
+    // Gentle accumulated snow drift hugging the snowman's base (grows softly with ambient snow)
+    const base = tiers[0]!;
+    const accumFrac = Math.max(
+      0,
+      Math.min(1, (this.world.surface.ambientDepth - INITIAL_SNOW_DEPTH) / (MAX_SNOW_DEPTH - INITIAL_SNOW_DEPTH)),
+    );
+    if (accumFrac > 0.04) {
+      ctx.save();
+      ctx.fillStyle = `rgba(244, 250, 255, ${(0.35 + accumFrac * 0.45).toFixed(2)})`;
+      ctx.beginPath();
+      ctx.ellipse(
+        base.x,
+        base.y + base.radius * 0.86,
+        base.radius * (0.9 + accumFrac * 0.22),
+        base.radius * (0.18 + accumFrac * 0.14),
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+      ctx.restore();
     }
 
     this.renderSnowmanAccessories(ctx, snowman, tiers, settleBounce);
@@ -619,8 +804,12 @@ export class OutdoorScene implements Scene {
     // Layer 1 (mid) snowfall
     this.snow.renderLayer(ctx, 1, 0, 0, w, h * 0.82);
 
-    // Main interactive snowfield expanse
-    const groundY = bounds.topY;
+    // Main interactive snowfield expanse (rises gently by a few px as ambient snow accumulates)
+    const accumFrac = Math.max(
+      0,
+      Math.min(1, (this.world.surface.ambientDepth - INITIAL_SNOW_DEPTH) / (MAX_SNOW_DEPTH - INITIAL_SNOW_DEPTH)),
+    );
+    const groundY = bounds.topY - accumFrac * 6;
     const groundGrad = ctx.createLinearGradient(0, groundY, 0, h);
     groundGrad.addColorStop(0.0, "#e4effa");
     groundGrad.addColorStop(0.45, "#eef5fc");
@@ -634,6 +823,9 @@ export class OutdoorScene implements Scene {
     ctx.lineTo(w, h);
     ctx.closePath();
     ctx.fill();
+
+    // Dynamic 2D snow-depth field (carved grooves & passive snow accumulation)
+    this.renderSnowSurface(ctx, bounds);
 
     // Subtle snow-crust sparkle glints across the snowfield (zero allocation)
     const sparkles: ReadonlyArray<[number, number]> = [
@@ -671,7 +863,18 @@ export class OutdoorScene implements Scene {
       const fx = falling.nx * bounds.width;
       const fy = falling.yRatio * bounds.bottomY;
       const fr = radiusNormToPx(falling.ball.radiusNorm, bounds);
-      this.renderSnowballAt(ctx, fx, fy, fr, falling.ball.rollAngle, false, false);
+      this.renderSnowballAt(
+        ctx,
+        fx,
+        fy,
+        fr,
+        falling.ball.rollAngle,
+        falling.ball.rollX ?? 0,
+        falling.ball.rollY ?? 0,
+        falling.ball.shapeSeed ?? falling.ball.id,
+        false,
+        false,
+      );
     }
 
     // Resting loose snowballs (dragged ball rendered on top)

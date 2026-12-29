@@ -171,14 +171,47 @@ export function findStackTarget(
     if (ball.id === dragged.id) continue;
     const topScreen = snowballToScreen(ball, bounds);
     evaluateCandidate(topScreen, (alignment) => ({ kind: "ball", ball, topScreen, alignment }));
+
+    // Oversized ball dropped directly overlapping a smaller loose ball from above/middle -> collapse, never pass through
+    if (
+      !canStackOn(dragged.radiusNorm, ball.radiusNorm) &&
+      draggedScreen.y <= topScreen.y + draggedScreen.radius * 0.2
+    ) {
+      const centerDist = Math.hypot(draggedScreen.x - topScreen.x, draggedScreen.y - topScreen.y);
+      if (centerDist < topScreen.radius + draggedScreen.radius * 0.94 && centerDist < bestOffCenterScore) {
+        bestOffCenterScore = centerDist;
+        bestOffCenter = { kind: "ball", ball, topScreen, alignment: "off_center" };
+      }
+    }
   }
 
   for (const snowman of snowmen) {
     const tiers = snowmanTiersToScreen(snowman, bounds);
     const top = tiers[tiers.length - 1];
-    if (!top) continue;
+    const base = tiers[0];
+    if (!top || !base) continue;
     const topScreen: SnowballScreen = { x: top.x, y: top.y, radius: top.radius };
     evaluateCandidate(topScreen, (alignment) => ({ kind: "snowman", snowman, topScreen, alignment }));
+
+    // If a large or off-center ball is dropped directly onto/overlapping ANY tier of an existing snowman
+    // (e.g. big ball dropped onto a small 2-tier snowman where dragged.y > top.y), trigger real collapse
+    // instead of letting the ball pass through the snowman.
+    if (draggedScreen.y <= base.y + draggedScreen.radius * 0.15) {
+      for (let i = tiers.length - 1; i >= 0; i -= 1) {
+        const tier = tiers[i]!;
+        const centerDist = Math.hypot(draggedScreen.x - tier.x, draggedScreen.y - tier.y);
+        if (centerDist < tier.radius + draggedScreen.radius * 0.94) {
+          const isOversized = !canStackOn(dragged.radiusNorm, top.ball.radiusNorm);
+          const isOffCenter =
+            Math.abs(draggedScreen.x - top.x) > top.radius * 0.95 + draggedScreen.radius * 0.45;
+          if ((isOversized || isOffCenter) && centerDist < bestOffCenterScore) {
+            bestOffCenterScore = centerDist;
+            bestOffCenter = { kind: "snowman", snowman, topScreen, alignment: "off_center" };
+          }
+          break;
+        }
+      }
+    }
   }
 
   return bestBalanced ?? bestOffCenter;

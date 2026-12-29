@@ -282,3 +282,39 @@ test("dropping ball in empty space without contact does not break existing snowm
   assert.equal(world.balls.length, 1);
   assert.equal(world.totalSnowballCount, 3);
 });
+
+test("TASK-007 regression: dropping an oversized ball onto a small 2-tier snowman collapses it instead of passing through", () => {
+  const vp = createViewport(1280, 720, 1);
+  const bounds = computeSnowfieldBounds(vp);
+  const world = new SnowballWorld();
+
+  // Build a small 2-tier snowman: base r=24, top r=18
+  addBall(world, vp, 1, 560, 620, 24);
+  addBall(world, vp, 2, 380, 620, 18);
+  // Large loose ball r=48
+  addBall(world, vp, 3, 820, 620, 48);
+
+  // Assemble small 2-tier snowman
+  dragAndDrop(world, vp, 380, 620, 560, 585, 1);
+  assert.equal(world.snowmen.length, 1);
+  assert.equal(world.snowmen[0]!.tiers.length, 2);
+
+  // Drop the large ball (r=48) right onto the small snowman's upper/mid body
+  // (previously this passed through when draggedScreen.y > topScreen.y)
+  const tiers = snowmanTiersToScreen(world.snowmen[0]!, bounds);
+  const dropY = (tiers[0]!.y + tiers[1]!.y) * 0.5;
+  dragAndDrop(world, vp, 820, 620, tiers[0]!.x + 6, dropY, 2);
+
+  assert.equal(world.snowmen.length, 0, "oversized ball must collapse small 2-tier snowman");
+  assert.equal(world.fallingBalls.length, 2, "top tier + oversized ball must fall/bounce");
+  assert.ok(world.dust.length >= 16, "collapse must emit snow dust");
+  assert.equal(world.totalSnowballCount, 3, "all 3 balls must be conserved");
+
+  // Advance until settled -> all 3 loose balls preserved, 0 snowmen
+  for (let i = 0; i < 120; i += 1) {
+    world.update(0.05);
+  }
+  assert.equal(world.fallingBalls.length, 0);
+  assert.equal(world.balls.length, 3);
+  assert.equal(world.totalSnowballCount, 3);
+});

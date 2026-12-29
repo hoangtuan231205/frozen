@@ -79,7 +79,7 @@ test("rolling across snowfield grows snowball by actual distance, leaves tracks,
   assert.ok(Math.abs(resting.y - 560) < 2);
 });
 
-test("selecting and dragging an existing snowball moves it without growing or carving tracks", () => {
+test("re-rolling an existing snowball on snowfield grows it and carves tracks, while lifting upward moves without growth", () => {
   const vp = createViewport(1280, 720, 1);
   const bounds = computeSnowfieldBounds(vp);
   const world = new SnowballWorld();
@@ -92,24 +92,132 @@ test("selecting and dragging an existing snowball moves it without growing or ca
   world.onPointerUp(pt(420, 560), vp);
   assert.equal(world.balls.length, 1);
 
-  const radiusBefore = world.balls[0]!.radiusNorm;
-  const tracksBefore = world.tracks.length;
+  const ballId = world.balls[0]!.id;
+  const radiusAfterFirstRoll = world.balls[0]!.radiusNorm;
+  const tracksAfterFirstRoll = world.tracks.length;
 
-  // Select and drag snowball to (760, 610)
+  // 1. Grab same snowball and roll horizontally across open snowfield -> continues growing & carving, no new ball
   world.onPointerDown(pt(420, 560, 2, "touch"), vp);
   assert.equal(world.isDragging, true);
-  world.onPointerMove(pt(600, 590, 2, "touch"), vp);
-  world.onPointerMove(pt(760, 610, 2, "touch"), vp);
-  world.onPointerUp(pt(760, 610, 2, "touch"), vp);
+  for (let x = 460; x <= 760; x += 30) {
+    world.onPointerMove(pt(x, 580, 2, "touch"), vp);
+  }
+  world.onPointerUp(pt(760, 580, 2, "touch"), vp);
 
   assert.equal(world.isDragging, false);
   assert.equal(world.balls.length, 1);
-  assert.equal(world.balls[0]!.radiusNorm, radiusBefore);
-  assert.equal(world.tracks.length, tracksBefore);
-
+  assert.equal(world.balls[0]!.id, ballId);
+  assert.ok(
+    world.balls[0]!.radiusNorm > radiusAfterFirstRoll + 0.02,
+    `Expected re-roll growth (${radiusAfterFirstRoll} -> ${world.balls[0]!.radiusNorm})`,
+  );
+  assert.ok(
+    world.tracks.length > tracksAfterFirstRoll,
+    `Expected additional tracks when re-rolling (${tracksAfterFirstRoll} -> ${world.tracks.length})`,
+  );
   const moved = snowballToScreen(world.balls[0]!, bounds);
   assert.ok(Math.abs(moved.x - 760) < 2);
-  assert.ok(Math.abs(moved.y - 610) < 2);
+  assert.ok(Math.abs(moved.y - 580) < 2);
+
+  // 2. Lift the snowball upward (to stack/reposition) -> must NOT grow or carve tracks
+  const radiusBeforeLift = world.balls[0]!.radiusNorm;
+  const tracksBeforeLift = world.tracks.length;
+  world.onPointerDown(pt(760, 580, 3, "touch"), vp);
+  world.onPointerMove(pt(760, 480, 3, "touch"), vp);
+  world.onPointerMove(pt(640, 470, 3, "touch"), vp);
+  world.onPointerUp(pt(640, 470, 3, "touch"), vp);
+
+  assert.equal(world.balls.length, 1);
+  assert.equal(world.balls[0]!.radiusNorm, radiusBeforeLift);
+  assert.equal(world.tracks.length, tracksBeforeLift);
+});
+
+test("directional rolling follows 2D vector, reverses cleanly, stops when still, and does not jump on re-touch or resize", () => {
+  const engine = new Engine(1280, 720, 1);
+  engine.setScene("outdoor");
+  const world = engine.outdoor.world;
+
+  // Roll right (+dx)
+  engine.handlePointerDown(pt(300, 560, 1));
+  for (let x = 330; x <= 480; x += 30) {
+    engine.handlePointerMove(pt(x, 560, 1));
+  }
+  const angleAfterRight = world.rollingBall!.rollAngle;
+  const rollXAfterRight = world.rollingBall!.rollX ?? 0;
+  assert.ok(angleAfterRight > 0.5, `rolling right should increase rollAngle (${angleAfterRight})`);
+  assert.ok(rollXAfterRight > 0.5, `rolling right should increase rollX (${rollXAfterRight})`);
+
+  // Reverse direction left (-dx) -> rollAngle and rollX must decrease
+  for (let x = 450; x >= 330; x -= 30) {
+    engine.handlePointerMove(pt(x, 560, 1));
+  }
+  assert.ok(
+    world.rollingBall!.rollAngle < angleAfterRight - 0.5,
+    `reversing left should reverse rollAngle (${angleAfterRight} -> ${world.rollingBall!.rollAngle})`,
+  );
+  assert.ok(
+    (world.rollingBall!.rollX ?? 0) < rollXAfterRight - 0.5,
+    `reversing left should reverse rollX (${rollXAfterRight} -> ${world.rollingBall!.rollX})`,
+  );
+
+  // Diagonal move (+dx, +dy) updates both rollX and rollY
+  const rollYBeforeDiag = world.rollingBall!.rollY ?? 0;
+  engine.handlePointerMove(pt(390, 620, 1));
+  assert.ok((world.rollingBall!.rollY ?? 0) > rollYBeforeDiag + 0.3);
+
+  // Holding still freezes rollAngle, rollX, rollY
+  const frozenAngle = world.rollingBall!.rollAngle;
+  const frozenRollX = world.rollingBall!.rollX;
+  const frozenRollY = world.rollingBall!.rollY;
+  engine.handlePointerMove(pt(390, 620, 1));
+  world.update(0.05);
+  assert.equal(world.rollingBall!.rollAngle, frozenAngle);
+  assert.equal(world.rollingBall!.rollX, frozenRollX);
+  assert.equal(world.rollingBall!.rollY, frozenRollY);
+
+  engine.handlePointerUp(pt(390, 620, 1));
+  const savedAngle = world.balls[0]!.rollAngle;
+
+  // Re-touch without moving and resize must NOT jump rollAngle
+  engine.handlePointerDown(pt(390, 620, 2));
+  engine.resize(844, 390, 2);
+  assert.equal(world.balls[0]!.rollAngle, savedAngle);
+  engine.handlePointerCancel(2);
+  assert.equal(world.balls[0]!.rollAngle, savedAngle);
+});
+
+test("Undo restores snow surface depth and pointercancel reverts re-roll changes", () => {
+  const vp = createViewport(1280, 720, 1);
+  const world = new SnowballWorld();
+  const initialDepth = world.surface.sampleDepth(0.35, 0.5);
+
+  // Roll a ball across nx ~ 0.35
+  world.onPointerDown(pt(300, 560, 1), vp);
+  for (let x = 330; x <= 560; x += 30) {
+    world.onPointerMove(pt(x, 560, 1), vp);
+  }
+  world.onPointerUp(pt(560, 560, 1), vp);
+  const carvedDepth = world.surface.sampleDepth(0.35, 0.5);
+  assert.ok(carvedDepth < initialDepth - 0.05);
+
+  // Start re-rolling then pointercancel -> radius, tracks, and surface revert cleanly
+  const radiusBefore = world.balls[0]!.radiusNorm;
+  const tracksBefore = world.tracks.length;
+  const depthRightBefore = world.surface.sampleDepth(0.55, 0.5);
+  world.onPointerDown(pt(560, 560, 2), vp);
+  for (let x = 600; x <= 780; x += 30) {
+    world.onPointerMove(pt(x, 560, 2), vp);
+  }
+  assert.ok(world.balls[0]!.radiusNorm > radiusBefore);
+  world.onPointerCancel(2);
+  assert.equal(world.balls[0]!.radiusNorm, radiusBefore);
+  assert.equal(world.tracks.length, tracksBefore);
+  assert.ok(Math.abs(world.surface.sampleDepth(0.55, 0.5) - depthRightBefore) < 1e-6);
+
+  // Undo the completed first roll -> ball removed AND snow surface depth restored
+  assert.equal(world.undo(), true);
+  assert.equal(world.balls.length, 0);
+  assert.ok(Math.abs(world.surface.sampleDepth(0.35, 0.5) - initialDepth) < 1e-6);
 });
 
 test("pointercancel cleanly cancels rolling and restores dragged snowball position", () => {
