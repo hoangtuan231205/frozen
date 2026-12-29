@@ -1,5 +1,43 @@
 # Báo cáo Developer — TASK-001 & Chuyển đổi Stack sang TypeScript + Vite + Canvas 2D
 
+## Vòng 2 — Xác minh & Sửa lỗi chạm HUD sau kéo canvas trên mobile (Chờ Codex Review)
+
+- **Chế độ:** `DEV_REVIEW` | **Trạng thái:** `Review` *(giữ nguyên `Review`, KHÔNG tự chuyển `Done`)*
+- **Thời gian:** `2026-12-29 09:35` | **Nhánh:** `feat/migrate-ts-vite`
+- **Tham chiếu Review vòng 1:** [TASK-001-MIGRATION-REVIEW.md](./TASK-001-MIGRATION-REVIEW.md)
+- **BASE SHA (trước bản sửa này):** `af15a5dbad8cf90936d387404f9d368c8be59794` (`af15a5d`)
+- **HEAD SHA (commit sửa code):** `c5df550ab27d1ed04967394e9a37af6a7625008b` (`c5df550`)
+- **Diff kiểm tra:** `git diff af15a5d..c5df550` (chỉ sửa duy nhất `src/main.ts`, +46/-1 dòng)
+
+### 1. Chẩn đoán nguyên nhân gốc (Trước khi sửa)
+- Đã tái hiện 100% chuỗi `Outdoor → 500ms → kéo canvas (150,200 → 200,200) → chạm ngay Indoor` bằng Edge headless + CDP `Input.dispatchTouchEvent` trên cả `390×844` và `844×390` (DPR 3), ghi log toàn bộ sự kiện `touch*`, `pointer*`, `capture`, `click`.
+- **Bằng chứng log sự kiện:**
+  - `canvas` nhận đủ `pointerdown → touchstart → gotpointercapture → pointermove → touchmove → pointerup → lostpointercapture → touchend` (`defaultPrevented: false`). Pointer capture được nhả sạch trước khi chạm `Indoor`.
+  - Nút `Indoor` ngay sau kéo nhận đủ `pointerdown → touchstart → pointerup → touchend` (`defaultPrevented: false`), **nhưng trình duyệt không phát sự kiện tổng hợp `click`** (do cơ chế triệt synthetic `click` sau thao tác vuốt nhanh trên touch gesture pipeline, trong khi `src/main.ts` trước đó chỉ nghe `click` cho nút HUD).
+
+### 2. Giải pháp tối thiểu (`src/main.ts`)
+- Với `touch` và `pen` (`event.pointerType !== "mouse"` và `event.isPrimary`):
+  - Lưu `pressedPointerId` trên `pointerdown` của đúng nút đó; xóa trên `pointercancel`.
+  - Trên `pointerup`, nếu khớp `pressedPointerId` và tọa độ `(clientX, clientY)` vẫn nằm trong `btn.getBoundingClientRect()` (trượt ngón tay ra ngoài sẽ hủy), kích hoạt `switchScene(target)` ngay và đặt cửa sổ chống trùng `suppressClickUntil = performance.now() + 600` (riêng từng nút).
+- Trên `click`: nếu đang trong cửa sổ `suppressClickUntil` thì tiêu thụ cờ (`suppressClickUntil = 0`) và bỏ qua để **tránh kích hoạt kép**; mọi thao tác chuột (`mouse`), bàn phím (`Enter`/`Space`/`1`/`2`) hoặc synthetic `.click()` tiếp tục chạy qua `click` như cũ.
+
+### 3. Kết quả kiểm thử sau sửa (`PASS` / `FAIL` / `NOT VERIFIED`)
+
+| Hạng mục | Kết quả | Bằng chứng thực tế |
+|---|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | **PASS** | 0 lỗi, exit code 0. |
+| `npm test` (`node --test src/engine/app.test.ts`) | **PASS** | **5/5 pass**, 0 fail (`220ms`). |
+| `npm run build` (`tsc --noEmit && vite build`) | **PASS** | Built trong `188ms` (`dist/assets/index-*.js` 10.03 kB / gzip 3.39 kB). |
+| Mobile dọc `390×844` (DPR 3) — `Outdoor → kéo canvas → Indoor ngay` | **PASS** | Edge headless CDP `Input.dispatchTouchEvent`: `indoorPressed="true"`, `outdoorPressed="false"`, `pixel00=[37,35,43,255]`, `hudSwitches=["outdoor","indoor"]` (không kích hoạt kép), `tokenIntact=true`. |
+| Mobile ngang `844×390` (DPR 3) — `Outdoor → kéo canvas → Indoor ngay` | **PASS** | Edge headless CDP `Input.dispatchTouchEvent`: `indoorPressed="true"`, `outdoorPressed="false"`, `pixel00=[37,35,43,255]`, `hudSwitches=["outdoor","indoor"]`, `tokenIntact=true`. |
+| Trượt ngón tay ra khỏi nút (`390×844` & `844×390`) | **PASS** | `touchStart` trên `Outdoor` → `touchMove` ra `(20,300)` → `touchEnd`: giữ nguyên `Indoor`, không kích hoạt nhầm. |
+| Chuột desktop `1280×720` (DPR 1) | **PASS** | Edge headless CDP `Input.dispatchMouseEvent`: click `Outdoor` (`pixel00=[28,49,82,255]`) → `Indoor` (`pixel00=[37,35,43,255]`), `tokenIntact=true`, `consoleErrors=[]`, `exceptions=[]`. |
+| Thiết bị cảm ứng vật lý (iOS / Android thật) | **NOT VERIFIED** | Môi trường không có thiết bị iPhone/Android vật lý kết nối; chỉ xác minh bằng Edge headless CDP touch emulation. |
+
+---
+
+## Lịch sử Vòng 1 — Chuyển đổi Stack sang TypeScript + Vite + Canvas 2D
+
 - **Chế độ:** `DEV_REVIEW` | **Vòng review hiện tại:** `Vòng 1 (sau chuyển đổi stack)`
 - **Thời gian:** `2026-12-29 09:15` | **Trạng thái bàn giao:** `Review` *(dừng chỉnh sửa code, chờ Codex review & Project Owner phê duyệt)*
 - **Git Branch & Revision được review:**
