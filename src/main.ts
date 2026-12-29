@@ -1,5 +1,6 @@
 import "./styles.css";
 import { Engine } from "./engine/app.ts";
+import { createHudButtonController } from "./hudButton.ts";
 import {
   isSceneId,
   normalizePointerType,
@@ -113,58 +114,34 @@ function stopLoop(): void {
   }
 }
 
-const TOUCH_CLICK_DEDUPE_MS = 600;
-
 function bindEvents(canvas: HTMLCanvasElement): void {
   for (const btn of sceneButtons) {
-    let pressedPointerId: number | null = null;
-    let suppressClickUntil = 0;
-
-    const activateButton = (): void => {
+    const controller = createHudButtonController(() => {
       const target = btn.dataset.scene;
       if (target && isSceneId(target)) {
         switchScene(target);
       }
-    };
+    });
 
     btn.addEventListener("pointerdown", (event: PointerEvent) => {
-      if (event.pointerType === "mouse" || !event.isPrimary) return;
-      pressedPointerId = event.pointerId;
+      controller.onPointerDown(event);
     });
 
     btn.addEventListener("pointercancel", (event: PointerEvent) => {
-      if (pressedPointerId === event.pointerId) {
-        pressedPointerId = null;
-      }
+      controller.onPointerCancel(event);
     });
 
     btn.addEventListener("pointerup", (event: PointerEvent) => {
-      if (
-        event.pointerType === "mouse" ||
-        !event.isPrimary ||
-        pressedPointerId !== event.pointerId
-      ) {
-        return;
-      }
-      pressedPointerId = null;
-      const rect = btn.getBoundingClientRect();
-      const inside =
-        event.clientX >= rect.left &&
-        event.clientX <= rect.right &&
-        event.clientY >= rect.top &&
-        event.clientY <= rect.bottom;
-      if (!inside) return;
-
-      suppressClickUntil = performance.now() + TOUCH_CLICK_DEDUPE_MS;
-      activateButton();
+      controller.onPointerUp(event, btn.getBoundingClientRect());
     });
 
-    btn.addEventListener("click", () => {
-      if (performance.now() < suppressClickUntil) {
-        suppressClickUntil = 0;
-        return;
-      }
-      activateButton();
+    btn.addEventListener("click", (event: MouseEvent) => {
+      const pointerEvt = event as MouseEvent & { pointerId?: number; pointerType?: string };
+      controller.onClick({
+        pointerId: pointerEvt.pointerId,
+        pointerType: pointerEvt.pointerType,
+        detail: event.detail,
+      });
     });
   }
 
