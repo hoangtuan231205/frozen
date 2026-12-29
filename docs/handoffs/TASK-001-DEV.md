@@ -1,6 +1,36 @@
 # Báo cáo Developer — TASK-001 & Chuyển đổi Stack sang TypeScript + Vite + Canvas 2D
 
-## Vòng 2 — Xác minh & Sửa lỗi chạm HUD sau kéo canvas trên mobile (Chờ Codex Review)
+## Vòng 3 — Thay cơ chế chặn click 600ms bằng phân biệt nguồn kích hoạt (Chờ Codex Review)
+
+- **Chế độ:** `DEV_REVIEW` | **Trạng thái:** `Review` *(giữ nguyên `Review`, KHÔNG tự chuyển `Done`)*
+- **Thời gian:** `2026-12-29 09:55` | **Nhánh:** `feat/migrate-ts-vite`
+- **Tham chiếu Review vòng 2:** [TASK-001-REVIEW-R2.md](./TASK-001-REVIEW-R2.md)
+- **BASE SHA (HEAD vòng 2 bị FAIL):** `c5df550ab27d1ed04967394e9a37af6a7625008b` (`c5df550`)
+- **HEAD SHA (commit sửa code + regression test):** `e9d5944c72b64d704d8bdb6b75a2a01210d5a566` (`e9d5944`)
+- **Diff kiểm tra:** `git diff c5df550..e9d5944` (`src/hudButton.ts`, `src/hudButton.test.ts`, `src/main.ts`, `package.json`)
+
+### 1. Xử lý đúng 2 lỗi FAIL tại `c5df550`
+- **Loại bỏ hoàn toàn cửa sổ thời gian `600ms` (`TOUCH_CLICK_DEDUPE_MS` / `suppressClickUntil`):**
+  - Tách bộ điều khiển trạng thái tối giản cho nút HUD tại `src/hudButton.ts` (`createHudButtonController`), dùng trong `src/main.ts`.
+  - Theo dõi `pressedTouchPointerId` trên `pointerdown` của `touch`/`pen` (`isPrimary`); xóa `settledTouchPointerId` khi bắt đầu thao tác chuột (`mouse`) hoặc lần chạm mới.
+  - Trên `pointerup` của `touch`/`pen` (cả nhánh thả trong nút **lẫn** nhánh thả ngoài mép nút bị từ chối) và `pointercancel`, ghi `settledTouchPointerId = event.pointerId`.
+  - Trên `click`: chỉ bỏ qua `click` tương thích có nguồn `touch`/`pen` khớp `settledTouchPointerId` (hoặc fallback trình duyệt cũ không có `pointerType` nhưng `detail > 0`). **Không bao giờ** chặn `click` từ chuột (`pointerType === "mouse"`), bàn phím (`Enter`/`Space`, `pointerType === ""`, `detail === 0`) hay lần chạm độc lập mới.
+
+### 2. Bằng chứng kiểm thử (`PASS` / `FAIL` / `NOT VERIFIED`)
+
+| Hạng mục | Kết quả | Bằng chứng thực tế |
+|---|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | **PASS** | 0 lỗi, exit code 0. |
+| `npm test` (`node --test src/engine/app.test.ts src/hudButton.test.ts`) | **PASS** | **11/11 pass**, 0 fail (`211ms`): 5 test engine + 6 regression test HUD (touch sau kéo không có click, touch có click tương thích, touch → mouse/Enter/Space ngay lập tức, thả ngoài mép nút có click tương thích, `pointercancel`, chạm liên tục). |
+| `npm run build` (`tsc --noEmit && vite build`) | **PASS** | Built trong `171ms` (`dist/assets/index-*.js` 10.47 kB / gzip 3.51 kB). |
+| **Lỗi 1 — Touch sau kéo → phím `1` → Chuột / `Enter` / `Space` ngay lập tức** (`390×844` & `844×390`, DPR 3) | **PASS** | Edge headless CDP: cả 3 thao tác (Chuột, `Enter`, `Space`) ở cả 2 hướng đều chuyển sang `Outdoor` ngay lập tức (`switches: ["outdoor","indoor","outdoor"]`). |
+| **Lỗi 2 — Thả ngón tay ngoài mép nút (`top + 2 → top - 3`)** (`390×844` & `844×390`, DPR 3) | **PASS** | Edge headless CDP: giữ nguyên `Indoor` (`indoor="true"`, `outdoor="false"`, `switches: []`) dù trình duyệt sinh `click` tương thích. |
+| Touch có click tương thích, `pointercancel`, chạm liên tục sau kéo (`390×844` & `844×390`, DPR 3) | **PASS** | Chạm bình thường chỉ 1 cập nhật (`["outdoor"]`); `touchCancel` giữ nguyên cảnh; kéo canvas + chạm liên tiếp 4 lần ghi đủ `["outdoor","indoor","outdoor","indoor","outdoor"]`; `consoleErrors=[]`, `exceptions=[]`. |
+| Thiết bị cảm ứng & thiết bị lai vật lý (iOS / Android thật) | **NOT VERIFIED** | Chưa có thiết bị vật lý kết nối trong môi trường; mới xác minh trên Edge headless CDP. |
+
+---
+
+## Vòng 2 — Xác minh & Sửa lỗi chạm HUD sau kéo canvas trên mobile (Lịch sử)
 
 - **Chế độ:** `DEV_REVIEW` | **Trạng thái:** `Review` *(giữ nguyên `Review`, KHÔNG tự chuyển `Done`)*
 - **Thời gian:** `2026-12-29 09:35` | **Nhánh:** `feat/migrate-ts-vite`
