@@ -113,13 +113,58 @@ function stopLoop(): void {
   }
 }
 
+const TOUCH_CLICK_DEDUPE_MS = 600;
+
 function bindEvents(canvas: HTMLCanvasElement): void {
   for (const btn of sceneButtons) {
-    btn.addEventListener("click", () => {
+    let pressedPointerId: number | null = null;
+    let suppressClickUntil = 0;
+
+    const activateButton = (): void => {
       const target = btn.dataset.scene;
       if (target && isSceneId(target)) {
         switchScene(target);
       }
+    };
+
+    btn.addEventListener("pointerdown", (event: PointerEvent) => {
+      if (event.pointerType === "mouse" || !event.isPrimary) return;
+      pressedPointerId = event.pointerId;
+    });
+
+    btn.addEventListener("pointercancel", (event: PointerEvent) => {
+      if (pressedPointerId === event.pointerId) {
+        pressedPointerId = null;
+      }
+    });
+
+    btn.addEventListener("pointerup", (event: PointerEvent) => {
+      if (
+        event.pointerType === "mouse" ||
+        !event.isPrimary ||
+        pressedPointerId !== event.pointerId
+      ) {
+        return;
+      }
+      pressedPointerId = null;
+      const rect = btn.getBoundingClientRect();
+      const inside =
+        event.clientX >= rect.left &&
+        event.clientX <= rect.right &&
+        event.clientY >= rect.top &&
+        event.clientY <= rect.bottom;
+      if (!inside) return;
+
+      suppressClickUntil = performance.now() + TOUCH_CLICK_DEDUPE_MS;
+      activateButton();
+    });
+
+    btn.addEventListener("click", () => {
+      if (performance.now() < suppressClickUntil) {
+        suppressClickUntil = 0;
+        return;
+      }
+      activateButton();
     });
   }
 
