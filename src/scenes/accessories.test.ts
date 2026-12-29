@@ -79,6 +79,7 @@ test("decorating snowman with all 5 accessories works, never rolls snow, and sur
 
   addBall(world, vp, 1, 500, 620, 40);
   addBall(world, vp, 2, 300, 620, 25);
+  world.setTool("stack");
   world.onPointerDown(pt(300, 620, 1), vp);
   world.onPointerMove(pt(500, 560, 1), vp);
   world.onPointerUp(pt(500, 560, 1), vp);
@@ -184,6 +185,7 @@ test("Undo during an active collapse restores intact snowman without duplicating
   addBall(world, vp, 3, 700, 620, 30);
 
   // Assemble 40 -> 25
+  world.setTool("stack");
   world.onPointerDown(pt(300, 620, 1), vp);
   world.onPointerMove(pt(500, 560, 1), vp);
   world.onPointerUp(pt(500, 560, 1), vp);
@@ -217,6 +219,7 @@ test("Undo interleaved duck stamp during collapse preserves fallingBalls both be
     addBall(world, vp, 3, 700, 620, 30);
 
     // Stack 36 -> 25
+    world.setTool("stack");
     world.onPointerDown(pt(300, 620, 1), vp);
     world.onPointerMove(pt(500, 560, 1), vp);
     world.onPointerUp(pt(500, 560, 1), vp);
@@ -288,6 +291,7 @@ test("pointercancel rolls back tracks on cancelled roll and leaves no mutations 
   // Set up a snowman for accessory & erase cancel checks
   addBall(world, vp, 1, 200, 720, 32);
   addBall(world, vp, 2, 100, 720, 22);
+  world.setTool("stack");
   world.onPointerDown(pt(100, 720, 2, "touch"), vp);
   world.onPointerMove(pt(200, 675, 2, "touch"), vp);
   world.onPointerUp(pt(200, 675, 2, "touch"), vp);

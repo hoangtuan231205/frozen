@@ -1,6 +1,6 @@
 import type { SnowfieldBounds } from "./snowBall.ts";
 
-export type OutdoorTool = "snow" | "duck" | "accessory" | "erase";
+export type OutdoorTool = "snow" | "stack" | "duck" | "accessory" | "erase";
 
 export type AccessoryKind = "eyes" | "carrot" | "buttons" | "scarf" | "hat" | "arms";
 
@@ -35,7 +35,13 @@ export const DUCK_MAX_SIZE_PX = 38;
 export const MAX_SNOW_DUCKS = 16;
 
 export function isOutdoorTool(value: string): value is OutdoorTool {
-  return value === "snow" || value === "duck" || value === "accessory" || value === "erase";
+  return (
+    value === "snow" ||
+    value === "stack" ||
+    value === "duck" ||
+    value === "accessory" ||
+    value === "erase"
+  );
 }
 
 export function isAccessoryKind(value: string): value is AccessoryKind {

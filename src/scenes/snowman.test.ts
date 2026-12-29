@@ -50,9 +50,12 @@ function dragAndDrop(
   pointerId: number,
   pointerType: PointerPoint["pointerType"] = "mouse",
 ): void {
+  const prevTool = world.tool;
+  world.setTool("stack");
   world.onPointerDown(pt(fromX, fromY, pointerId, pointerType), vp);
   world.onPointerMove(pt(toX, toY, pointerId, pointerType), vp);
   world.onPointerUp(pt(toX, toY, pointerId, pointerType), vp);
+  world.setTool(prevTool);
 }
 
 test("size rule: 40->25->20 and 40->25->25 stand firm; 40->25->30 collapses", () => {
@@ -317,4 +320,39 @@ test("TASK-007 regression: dropping an oversized ball onto a small 2-tier snowma
   assert.equal(world.fallingBalls.length, 0);
   assert.equal(world.balls.length, 3);
   assert.equal(world.totalSnowballCount, 3);
+});
+
+test("TASK-007-R2 regression: rolling horizontally near/against a snowman base keeps soft contact and NEVER collapses the snowman", () => {
+  const vp = createViewport(1280, 720, 1);
+  const bounds = computeSnowfieldBounds(vp);
+  const world = new SnowballWorld();
+
+  // Build 24 -> 18 snowman at (560, 620)
+  addBall(world, vp, 1, 560, 620, 24);
+  addBall(world, vp, 2, 380, 620, 18);
+  addBall(world, vp, 3, 760, 620, 20);
+  dragAndDrop(world, vp, 380, 620, 560, 585, 1);
+  assert.equal(world.snowmen.length, 1);
+
+  // Switch to "snow" (roll) mode and roll ball 3 horizontally from (760, 620) straight toward (560, 620)
+  world.setTool("snow");
+  world.onPointerDown(pt(760, 620, 2), vp);
+  for (let x = 740; x >= 580; x -= 20) {
+    world.onPointerMove(pt(x, 620, 2), vp);
+  }
+  world.onPointerUp(pt(580, 620, 2), vp);
+
+  // Snowman MUST remain standing with 0 collapse dust
+  assert.equal(world.snowmen.length, 1, "rolling into snowman base must NOT collapse snowman");
+  assert.equal(world.fallingBalls.length, 0);
+  assert.equal(world.totalSnowballCount, 3);
+
+  // Soft contact: rolled ball must NOT penetrate the snowman's base
+  const base = snowmanTiersToScreen(world.snowmen[0]!, bounds)[0]!;
+  const rolled = snowballToScreen(world.balls[0]!, bounds);
+  const dist = Math.hypot(rolled.x - base.x, rolled.y - base.y);
+  assert.ok(
+    dist >= base.radius + rolled.radius - 0.5,
+    `rolled ball penetrated snowman base (dist=${dist}, min=${base.radius + rolled.radius})`,
+  );
 });

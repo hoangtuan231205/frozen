@@ -119,7 +119,8 @@ test("re-rolling an existing snowball on snowfield grows it and carves tracks, w
   assert.ok(Math.abs(moved.x - 760) < 2);
   assert.ok(Math.abs(moved.y - 580) < 2);
 
-  // 2. Lift the snowball upward (to stack/reposition) -> must NOT grow or carve tracks
+  // 2. Switch to explicit "stack" mode and lift/move -> must NOT grow or carve tracks
+  world.setTool("stack");
   const radiusBeforeLift = world.balls[0]!.radiusNorm;
   const tracksBeforeLift = world.tracks.length;
   world.onPointerDown(pt(760, 580, 3, "touch"), vp);
@@ -130,6 +131,103 @@ test("re-rolling an existing snowball on snowfield grows it and carves tracks, w
   assert.equal(world.balls.length, 1);
   assert.equal(world.balls[0]!.radiusNorm, radiusBeforeLift);
   assert.equal(world.tracks.length, tracksBeforeLift);
+});
+
+test("TASK-007-R2 regression: rolling an existing ball UP 40px gives identical radius for 1, 4, and 40 steps", () => {
+  const vp = createViewport(1280, 720, 1);
+  const bounds = computeSnowfieldBounds(vp);
+
+  const runUpwardReroll = (steps: number): { radiusPx: number; rollY: number } => {
+    const world = new SnowballWorld();
+    // Place an r=24 snowball at (500, 600)
+    world.balls.push({
+      id: 1,
+      nx: 500 / bounds.width,
+      ny: (600 - bounds.topY) / bounds.height,
+      radiusNorm: 24 / bounds.minSide,
+      rollAngle: 0,
+      rollX: 0,
+      rollY: 0,
+      shapeSeed: 1,
+    });
+
+    world.setTool("snow");
+    world.onPointerDown(pt(500, 600, 1), vp);
+    for (let i = 1; i <= steps; i += 1) {
+      world.onPointerMove(pt(500, 600 - (40 * i) / steps, 1), vp);
+    }
+    world.onPointerUp(pt(500, 560, 1), vp);
+
+    const screen = snowballToScreen(world.balls[0]!, bounds);
+    return { radiusPx: screen.radius, rollY: world.balls[0]!.rollY ?? 0 };
+  };
+
+  const r1 = runUpwardReroll(1);
+  const r4 = runUpwardReroll(4);
+  const r40 = runUpwardReroll(40);
+
+  // Expected: 24 + 40 * 0.14 = 29.6px regardless of step count
+  assert.ok(Math.abs(r1.radiusPx - 29.6) < 1e-6, `1 step expected 29.6, got ${r1.radiusPx}`);
+  assert.ok(Math.abs(r4.radiusPx - r1.radiusPx) < 1e-9, `4 steps (${r4.radiusPx}) !== 1 step (${r1.radiusPx})`);
+  assert.ok(Math.abs(r40.radiusPx - r1.radiusPx) < 1e-9, `40 steps (${r40.radiusPx}) !== 1 step (${r1.radiusPx})`);
+  assert.ok(r40.rollY < -1.0, `upward roll must rotate rollY negatively (${r40.rollY})`);
+});
+
+test("TASK-007-R2 regression: rotating portrait <-> landscape mid-reroll re-anchors without locking lift or phantom growth", () => {
+  const runMidRerollRotate = (
+    fromW: number,
+    fromH: number,
+    toW: number,
+    toH: number,
+  ): { beforeRotate: number; afterReanchor: number; afterMove40: number } => {
+    const engine = new Engine(fromW, fromH, 2);
+    engine.setScene("outdoor");
+    const world = engine.outdoor.world;
+    const b0 = computeSnowfieldBounds(engine.viewport);
+    const startX = Math.round(b0.width * 0.45);
+    const startY = Math.round(b0.topY + b0.height * 0.65);
+
+    world.balls.push({
+      id: 1,
+      nx: startX / b0.width,
+      ny: (startY - b0.topY) / b0.height,
+      radiusNorm: 0.06,
+      rollAngle: 0,
+      rollX: 0,
+      rollY: 0,
+      shapeSeed: 1,
+    });
+
+    engine.handlePointerDown(pt(startX, startY, 1, "touch"));
+    const beforeRotate = world.balls[0]!.radiusNorm;
+
+    // Rotate mid-gesture without releasing pointer
+    engine.resize(toW, toH, 2);
+    const b1 = computeSnowfieldBounds(engine.viewport);
+    const anchorX = Math.round(b1.width * 0.45);
+    const anchorY = Math.round(b1.topY + b1.height * 0.65);
+
+    // First move after rotate re-anchors with 0 phantom growth
+    engine.handlePointerMove(pt(anchorX, anchorY, 1, "touch"));
+    const afterReanchor = world.balls[0]!.radiusNorm;
+
+    // Subsequent 40px horizontal roll grows normally
+    engine.handlePointerMove(pt(anchorX + 40, anchorY, 1, "touch"));
+    const afterMove40 = world.balls[0]!.radiusNorm;
+    engine.handlePointerUp(pt(anchorX + 40, anchorY, 1, "touch"));
+
+    return { beforeRotate, afterReanchor, afterMove40 };
+  };
+
+  // Portrait -> Landscape
+  const p2l = runMidRerollRotate(390, 844, 844, 390);
+  assert.equal(p2l.afterReanchor, p2l.beforeRotate);
+  assert.ok(p2l.afterMove40 > p2l.beforeRotate + 0.01, "portrait->landscape must continue growing after re-anchor");
+
+  // Landscape -> Portrait
+  const l2p = runMidRerollRotate(844, 390, 390, 844);
+  assert.equal(l2p.afterReanchor, l2p.beforeRotate);
+  assert.ok(l2p.afterMove40 > l2p.beforeRotate + 0.01, "landscape->portrait must continue growing after re-anchor");
 });
 
 test("directional rolling follows 2D vector, reverses cleanly, stops when still, and does not jump on re-touch or resize", () => {
@@ -391,11 +489,12 @@ test("dust cap MAX_DUST_PARTICLES=120 holds during ball bounce combined with con
   const vp = createViewport(1280, 720, 1);
   const world = new SnowballWorld();
 
-  // Roll (500, 510) -> (650, 510), then drag up to (650, 280) and release so it falls and bounces
+  // Roll (500, 510) -> (650, 510), then switch to "stack" mode, drag up to (650, 280) and release so it falls and bounces
   world.onPointerDown(pt(500, 510, 1), vp);
   world.onPointerMove(pt(650, 510, 1), vp);
   world.onPointerUp(pt(650, 510, 1), vp);
 
+  world.setTool("stack");
   world.onPointerDown(pt(650, 510, 2), vp);
   world.onPointerMove(pt(650, 280, 2), vp);
   world.onPointerUp(pt(650, 280, 2), vp);

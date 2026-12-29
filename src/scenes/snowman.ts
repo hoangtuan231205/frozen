@@ -172,9 +172,10 @@ export function findStackTarget(
     const topScreen = snowballToScreen(ball, bounds);
     evaluateCandidate(topScreen, (alignment) => ({ kind: "ball", ball, topScreen, alignment }));
 
-    // Oversized ball dropped directly overlapping a smaller loose ball from above/middle -> collapse, never pass through
+    // Oversized ball dropped directly overlapping a smaller loose ball from above -> collapse, never pass through
     if (
       !canStackOn(dragged.radiusNorm, ball.radiusNorm) &&
+      draggedScreen.y - draggedScreen.radius * 0.55 < topScreen.y &&
       draggedScreen.y <= topScreen.y + draggedScreen.radius * 0.2
     ) {
       const centerDist = Math.hypot(draggedScreen.x - topScreen.x, draggedScreen.y - topScreen.y);
@@ -193,10 +194,13 @@ export function findStackTarget(
     const topScreen: SnowballScreen = { x: top.x, y: top.y, radius: top.radius };
     evaluateCandidate(topScreen, (alignment) => ({ kind: "snowman", snowman, topScreen, alignment }));
 
-    // If a large or off-center ball is dropped directly onto/overlapping ANY tier of an existing snowman
-    // (e.g. big ball dropped onto a small 2-tier snowman where dragged.y > top.y), trigger real collapse
+    // If a large or off-center ball is dropped from above onto/overlapping ANY tier of an existing snowman
+    // (including when a large ball's center is lower than top.y because of its large radius), trigger real collapse
     // instead of letting the ball pass through the snowman.
-    if (draggedScreen.y <= base.y + draggedScreen.radius * 0.15) {
+    const fromAboveIntent =
+      draggedScreen.y - draggedScreen.radius * 0.85 < top.y &&
+      draggedScreen.y <= base.y + draggedScreen.radius * 0.15;
+    if (fromAboveIntent) {
       for (let i = tiers.length - 1; i >= 0; i -= 1) {
         const tier = tiers[i]!;
         const centerDist = Math.hypot(draggedScreen.x - tier.x, draggedScreen.y - tier.y);
