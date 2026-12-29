@@ -9,25 +9,27 @@ import {
   type SnowfieldBounds,
 } from "./snowBall.ts";
 import { snowmanTiersToScreen, type Snowman, type SnowmanTierScreen } from "./snowman.ts";
+import { ParallaxSnowfall } from "./snowfall.ts";
 
 /**
- * Outdoor snowfield scene (TASK-003):
- * - Hold and drag on snowfield to roll and grow a snowball by actual traveled distance
- * - Leaves compacted snow tracks behind rolling snowballs
- * - Select and drag existing snowballs without growing them
- * - Preserves snowballs & tracks when switching scenes
- * (Snowman stacking & collapse rules are reserved for TASK-004.)
+ * Outdoor snowfield scene (TASK-003..006):
+ * - Layered parallax snowfall with gentle wind, winter pine ridge, and subtle snow sparkles
+ * - Weighted snowball rolling, tracks, drag/drop, 2-3 tier snowman stacking & collapse
+ * - Snow duck mold, 6 snowman accessories, erase, and snapshot Undo
  */
 export class OutdoorScene implements Scene {
   elapsed = 0;
   readonly world: SnowballWorld;
+  readonly snow: ParallaxSnowfall;
 
   constructor() {
     this.world = new SnowballWorld();
+    this.snow = new ParallaxSnowfall(102, 20261230);
   }
 
   update(dt: number): void {
     this.elapsed += dt;
+    this.snow.update(dt);
     this.world.update(dt);
   }
 
@@ -500,30 +502,78 @@ export class OutdoorScene implements Scene {
 
     // Crisp winter sky gradient
     const grad = ctx.createLinearGradient(0, 0, 0, h * 0.65);
-    grad.addColorStop(0.0, "#1c3152");
-    grad.addColorStop(0.55, "#476c99");
-    grad.addColorStop(1.0, "#9ab8d9");
+    grad.addColorStop(0.0, "#142645");
+    grad.addColorStop(0.55, "#3b618f");
+    grad.addColorStop(1.0, "#94b5d9");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
+
+    // Subtle twinkling winter stars in upper sky
+    const stars: ReadonlyArray<[number, number, number]> = [
+      [0.12, 0.14, 1.3],
+      [0.26, 0.09, 1.1],
+      [0.44, 0.16, 1.4],
+      [0.61, 0.1, 1.2],
+      [0.89, 0.15, 1.3],
+    ];
+    for (let i = 0; i < stars.length; i += 1) {
+      const [sx, sy, sr] = stars[i]!;
+      const twinkle = 0.38 + 0.24 * Math.sin(this.elapsed * 1.25 + i * 1.9);
+      ctx.fillStyle = `rgba(240, 248, 255, ${twinkle.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(w * sx, h * sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Subtle winter moon/sun glow moving gently to verify live loop
     const glowX = w * 0.78;
     const glowY = h * 0.22 + Math.sin(this.elapsed * 0.6) * 2.5;
     const glowR = Math.min(68, Math.max(28, Math.min(w, h) * 0.075));
 
-    ctx.fillStyle = "rgba(255, 248, 232, 0.16)";
+    ctx.fillStyle = "rgba(255, 248, 232, 0.12)";
     ctx.beginPath();
-    ctx.arc(glowX, glowY, glowR * 1.65, 0, Math.PI * 2);
+    ctx.arc(glowX, glowY, glowR * 2.1, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "rgba(255, 250, 240, 0.85)";
+    ctx.fillStyle = "rgba(255, 248, 232, 0.2)";
+    ctx.beginPath();
+    ctx.arc(glowX, glowY, glowR * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(255, 250, 240, 0.88)";
     ctx.beginPath();
     ctx.arc(glowX, glowY, glowR * 0.55, 0, Math.PI * 2);
     ctx.fill();
 
-    // Distant snow hill
+    // Layer 0 (far) snowfall behind distant hills
+    this.snow.renderLayer(ctx, 0, 0, 0, w, h * 0.68);
+
+    // Distant pine tree silhouettes along the snow ridge
     const farY = h * 0.54;
-    ctx.fillStyle = "#c4d8ec";
+    const pines: ReadonlyArray<[number, number, number]> = [
+      [0.06, 0.09, 0.032],
+      [0.11, 0.12, 0.04],
+      [0.16, 0.08, 0.028],
+      [0.84, 0.085, 0.03],
+      [0.89, 0.115, 0.038],
+      [0.94, 0.09, 0.032],
+    ];
+    ctx.fillStyle = "#314e73";
+    for (const [nx, nh, nw] of pines) {
+      const px = w * nx;
+      const py = farY + h * 0.01;
+      const treeH = Math.min(68, h * nh);
+      const halfW = Math.min(22, w * nw * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(px, py - treeH);
+      ctx.lineTo(px - halfW, py);
+      ctx.lineTo(px + halfW, py);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Distant snow hill
+    ctx.fillStyle = "#bfd5ec";
     ctx.beginPath();
     ctx.moveTo(0, h);
     ctx.lineTo(0, farY);
@@ -533,11 +583,15 @@ export class OutdoorScene implements Scene {
     ctx.closePath();
     ctx.fill();
 
+    // Layer 1 (mid) snowfall
+    this.snow.renderLayer(ctx, 1, 0, 0, w, h * 0.82);
+
     // Main interactive snowfield expanse
     const groundY = bounds.topY;
     const groundGrad = ctx.createLinearGradient(0, groundY, 0, h);
-    groundGrad.addColorStop(0.0, "#e6f0fa");
-    groundGrad.addColorStop(1.0, "#f5f9fe");
+    groundGrad.addColorStop(0.0, "#e4effa");
+    groundGrad.addColorStop(0.45, "#eef5fc");
+    groundGrad.addColorStop(1.0, "#f6faff");
     ctx.fillStyle = groundGrad;
     ctx.beginPath();
     ctx.moveTo(0, h);
@@ -547,6 +601,24 @@ export class OutdoorScene implements Scene {
     ctx.lineTo(w, h);
     ctx.closePath();
     ctx.fill();
+
+    // Subtle snow-crust sparkle glints across the snowfield (zero allocation)
+    const sparkles: ReadonlyArray<[number, number]> = [
+      [0.14, 0.22],
+      [0.29, 0.64],
+      [0.48, 0.36],
+      [0.67, 0.72],
+      [0.83, 0.3],
+      [0.91, 0.62],
+    ];
+    for (let i = 0; i < sparkles.length; i += 1) {
+      const [sx, sy] = sparkles[i]!;
+      const glint = 0.25 + 0.35 * Math.max(0, Math.sin(this.elapsed * 1.8 + i * 2.1));
+      ctx.fillStyle = `rgba(255, 255, 255, ${glint.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(w * sx, groundY + bounds.height * sy, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     // Compacted snow tracks
     this.renderTracks(ctx, bounds);
@@ -588,5 +660,8 @@ export class OutdoorScene implements Scene {
     }
     this.renderPuffs(ctx, bounds);
     this.renderDust(ctx, bounds);
+
+    // Layer 2 (near) soft foreground snowfall drifting in the breeze
+    this.snow.renderLayer(ctx, 2, 0, 0, w, h);
   }
 }

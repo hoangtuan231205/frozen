@@ -298,7 +298,18 @@ function bindEvents(canvas: HTMLCanvasElement): void {
 
   window.addEventListener("pagehide", stopLoop);
   window.addEventListener("pageshow", () => {
-    if (engine) startLoop();
+    if (engine && !document.hidden) {
+      engine.resetTimestamp();
+      startLoop();
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      stopLoop();
+    } else if (engine) {
+      engine.resetTimestamp();
+      startLoop();
+    }
   });
 
   watchDprChanges(canvas);

@@ -50,14 +50,23 @@ body {
   touch-action: manipulation;
 }
 
+.hud-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
 .scene-btn {
   appearance: none;
   border: 0;
   border-radius: 999px;
   min-height: 36px;
-  padding: 8px 16px;
+  padding: 7px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: transparent;
-  color: rgba(240, 246, 255, 0.82);
+  color: rgba(240, 246, 255, 0.85);
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.01em;
@@ -129,7 +138,10 @@ body {
   border: 0;
   border-radius: 999px;
   min-height: 36px;
-  padding: 8px 14px;
+  padding: 7px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   background: rgba(232, 242, 255, 0.14);
   color: #f4f9ff;
   font-size: 13px;
@@ -166,12 +178,37 @@ body {
 @media (max-width: 600px), (pointer: coarse) {
   .tool-btn {
     min-height: 38px;
-    padding: 8px 11px;
-    font-size: 13px;
+    padding: 7px 10px;
+    font-size: 12px;
   }
 
   .tool-hud--sub {
-    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 58px);
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 56px);
+  }
+}
+
+/* Mobile landscape: dock accessory bar vertically on the right edge so center snowmen stay unobstructed */
+@media (max-height: 520px) and (orientation: landscape) {
+  .tool-hud--sub {
+    left: auto;
+    right: max(12px, env(safe-area-inset-right));
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    flex-direction: column;
+    max-width: none;
+    max-height: calc(100dvh - 110px);
+    overflow-x: visible;
+    overflow-y: auto;
+    border-radius: 22px;
+    padding: 6px;
+  }
+
+  .tool-hud--sub .acc-btn {
+    width: 100%;
+    justify-content: flex-start;
+    min-height: 34px;
+    padding: 6px 10px;
   }
 }
 

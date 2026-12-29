@@ -87,6 +87,10 @@ export const MAX_SNOWBALLS = 24;
 /** Maximum undo history entries kept for completed outdoor actions. */
 export const MAX_UNDO_HISTORY = 30;
 
+/** Particle caps to maintain smooth 60fps on mobile devices. */
+export const MAX_DUST_PARTICLES = 120;
+export const MAX_ROLL_PUFFS = 48;
+
 export function computeSnowfieldBounds(viewport: Viewport): SnowfieldBounds {
   const topY = viewport.cssHeight * SNOWFIELD_TOP_RATIO;
   const bottomY = viewport.cssHeight;
@@ -581,6 +585,9 @@ export class SnowballWorld {
             life: 0,
             maxLife: 0.35,
           });
+          if (this.puffs.length > MAX_ROLL_PUFFS) {
+            this.puffs.splice(0, this.puffs.length - MAX_ROLL_PUFFS);
+          }
         }
       }
     }
@@ -596,8 +603,8 @@ export class SnowballWorld {
       this.dustSeed++,
     );
     this.dust.push(...burst);
-    if (this.dust.length > 160) {
-      this.dust.splice(0, this.dust.length - 160);
+    if (this.dust.length > MAX_DUST_PARTICLES) {
+      this.dust.splice(0, this.dust.length - MAX_DUST_PARTICLES);
     }
   }
 

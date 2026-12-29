@@ -129,6 +129,11 @@ export class Engine {
     return this.outdoor.world.undo();
   }
 
+  /** Resets the previous frame timestamp (used when resuming from a hidden tab). */
+  resetTimestamp(): void {
+    this.lastTimestampMs = null;
+  }
+
   /** Computes clamped delta time in seconds from a requestAnimationFrame timestamp. */
   advanceTimestamp(timestampMs: number): number {
     if (!Number.isFinite(timestampMs)) {

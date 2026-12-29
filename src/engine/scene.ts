@@ -46,6 +46,8 @@ export interface Scene {
 
 export const MIN_DPR = 1;
 export const MAX_DPR = 2;
+/** Pixel budget (~2560x1440) to prevent excessive Canvas 2D backing buffers on ultra-high-res displays. */
+export const MAX_BACKING_PIXELS = 3_686_400;
 
 export function isSceneId(value: string): value is SceneId {
   return value === "indoor" || value === "outdoor";
@@ -65,7 +67,12 @@ export function normalizePointerType(raw: string): PointerType {
 export function createViewport(cssWidth: number, cssHeight: number, dpr: number): Viewport {
   const safeW = Number.isFinite(cssWidth) && cssWidth >= 1 ? cssWidth : 1;
   const safeH = Number.isFinite(cssHeight) && cssHeight >= 1 ? cssHeight : 1;
-  const safeDpr = Number.isFinite(dpr) ? Math.min(MAX_DPR, Math.max(MIN_DPR, dpr)) : 1;
+  let safeDpr = Number.isFinite(dpr) ? Math.min(MAX_DPR, Math.max(MIN_DPR, dpr)) : 1;
+
+  const rawPixels = safeW * safeH * safeDpr * safeDpr;
+  if (rawPixels > MAX_BACKING_PIXELS) {
+    safeDpr = Math.max(MIN_DPR, Math.sqrt(MAX_BACKING_PIXELS / (safeW * safeH)));
+  }
 
   return {
     cssWidth: safeW,

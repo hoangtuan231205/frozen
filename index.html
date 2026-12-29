@@ -21,38 +21,114 @@
         class="scene-btn is-active"
         data-scene="indoor"
         aria-pressed="true"
+        aria-label="Trong nhà"
       >
-        Trong nhà
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="4" y="4" width="16" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <line x1="12" y1="4" x2="12" y2="20" stroke="currentColor" stroke-width="1.6" />
+          <line x1="4" y1="12" x2="20" y2="12" stroke="currentColor" stroke-width="1.6" />
+        </svg>
+        <span class="hud-label">Trong nhà</span>
       </button>
       <button
         type="button"
         class="scene-btn"
         data-scene="outdoor"
         aria-pressed="false"
+        aria-label="Ngoài trời"
       >
-        Ngoài trời
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+        <span class="hud-label">Ngoài trời</span>
       </button>
     </nav>
 
     <div id="indoor-hud" class="tool-hud" aria-label="Công cụ trong nhà">
-      <button type="button" id="breath-btn" class="tool-btn">Hà hơi</button>
+      <button type="button" id="breath-btn" class="tool-btn" aria-label="Hà hơi tạo sương">
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 10h9a3 3 0 1 0-3-3M4 14h13a2.5 2.5 0 1 1-2.5 2.5M4 18h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+        <span class="hud-label">Hà hơi</span>
+      </button>
     </div>
 
     <div id="accessory-hud" class="tool-hud tool-hud--sub" aria-label="Chọn phụ kiện" hidden>
-      <button type="button" class="tool-btn acc-btn" data-accessory="eyes" aria-pressed="false">Mắt</button>
-      <button type="button" class="tool-btn acc-btn" data-accessory="carrot" aria-pressed="false">Cà rốt</button>
-      <button type="button" class="tool-btn acc-btn" data-accessory="buttons" aria-pressed="false">Nút</button>
-      <button type="button" class="tool-btn acc-btn" data-accessory="scarf" aria-pressed="false">Khăn</button>
-      <button type="button" class="tool-btn acc-btn is-active" data-accessory="hat" aria-pressed="true">Mũ</button>
-      <button type="button" class="tool-btn acc-btn" data-accessory="arms" aria-pressed="false">Cành tay</button>
+      <button type="button" class="tool-btn acc-btn" data-accessory="eyes" aria-pressed="false" aria-label="Mắt">
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="8.5" cy="12" r="2.2" fill="currentColor" />
+          <circle cx="15.5" cy="12" r="2.2" fill="currentColor" />
+        </svg>
+        <span class="hud-label">Mắt</span>
+      </button>
+      <button type="button" class="tool-btn acc-btn" data-accessory="carrot" aria-pressed="false" aria-label="Cà rốt">
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 10l13 2-13 2z" fill="currentColor" />
+        </svg>
+        <span class="hud-label">Cà rốt</span>
+      </button>
+      <button type="button" class="tool-btn acc-btn" data-accessory="buttons" aria-pressed="false" aria-label="Nút áo">
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="6.5" r="1.8" fill="currentColor" />
+          <circle cx="12" cy="12" r="1.8" fill="currentColor" />
+          <circle cx="12" cy="17.5" r="1.8" fill="currentColor" />
+        </svg>
+        <span class="hud-label">Nút</span>
+      </button>
+      <button type="button" class="tool-btn acc-btn" data-accessory="scarf" aria-pressed="false" aria-label="Khăn choàng">
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="4" y="8" width="16" height="4.5" rx="2" fill="currentColor" />
+          <rect x="13" y="11" width="4" height="8" rx="1.5" fill="currentColor" />
+        </svg>
+        <span class="hud-label">Khăn</span>
+      </button>
+      <button type="button" class="tool-btn acc-btn is-active" data-accessory="hat" aria-pressed="true" aria-label="Mũ">
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="7" y="6" width="10" height="9" rx="1.5" fill="currentColor" />
+          <rect x="4" y="14.5" width="16" height="3" rx="1.5" fill="currentColor" />
+        </svg>
+        <span class="hud-label">Mũ</span>
+      </button>
+      <button type="button" class="tool-btn acc-btn" data-accessory="arms" aria-pressed="false" aria-label="Cành tay">
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 17l13-9M13 10.7l3-4.7M14 10l5 1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+        <span class="hud-label">Tay</span>
+      </button>
     </div>
 
     <div id="outdoor-hud" class="tool-hud" aria-label="Công cụ ngoài trời" hidden>
-      <button type="button" class="tool-btn outdoor-tool-btn is-active" data-tool="snow" aria-pressed="true">Tuyết</button>
-      <button type="button" class="tool-btn outdoor-tool-btn" data-tool="duck" aria-pressed="false">Khuôn vịt</button>
-      <button type="button" class="tool-btn outdoor-tool-btn" data-tool="accessory" aria-pressed="false">Phụ kiện</button>
-      <button type="button" class="tool-btn outdoor-tool-btn" data-tool="erase" aria-pressed="false">Xóa</button>
-      <button type="button" id="undo-btn" class="tool-btn" disabled>Hoàn tác</button>
+      <button type="button" class="tool-btn outdoor-tool-btn is-active" data-tool="snow" aria-pressed="true" aria-label="Gom tuyết">
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.8" />
+          <circle cx="10" cy="10" r="1.4" fill="currentColor" />
+        </svg>
+        <span class="hud-label">Tuyết</span>
+      </button>
+      <button type="button" class="tool-btn outdoor-tool-btn" data-tool="duck" aria-pressed="false" aria-label="Khuôn vịt">
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 15c0-2.5 2-4 5-4h2a3 3 0 1 1 3-3l2 1-2 1c0 4-2 6-6 6H7a2 2 0 0 1-2-1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+        </svg>
+        <span class="hud-label">Vịt</span>
+      </button>
+      <button type="button" class="tool-btn outdoor-tool-btn" data-tool="accessory" aria-pressed="false" aria-label="Phụ kiện">
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 4l2.1 5.2L19.5 10l-4.1 3.6 1.2 5.4L12 16.2 7.4 19l1.2-5.4L4.5 10l5.4-.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+        </svg>
+        <span class="hud-label">Phụ kiện</span>
+      </button>
+      <button type="button" class="tool-btn outdoor-tool-btn" data-tool="erase" aria-pressed="false" aria-label="Xóa đối tượng">
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 15l7-7 5 5-5 5H8zM13 18h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" />
+        </svg>
+        <span class="hud-label">Xóa</span>
+      </button>
+      <button type="button" id="undo-btn" class="tool-btn" disabled aria-label="Hoàn tác">
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M9 8H5v4M5 8a8 8 0 1 1 2 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span class="hud-label">Hoàn tác</span>
+      </button>
     </div>
 
     <div id="boot-error" class="boot-error" role="alert" hidden></div>

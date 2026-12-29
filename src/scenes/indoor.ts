@@ -2,22 +2,21 @@ import type { PointerPoint, Scene, Viewport } from "../engine/scene.ts";
 import {
   computeWindowGlassRect,
   IndoorFogGrid,
-  IndoorSnowfield,
   isPointInGlass,
   type WindowGlassRect,
 } from "./indoorFog.ts";
+import { ParallaxSnowfall } from "./snowfall.ts";
 
 /**
- * Indoor window scene (TASK-002):
- * - 88% full-screen window pane with cozy interior frame
- * - Continuous snowfall outside the window (clipped to glass)
- * - Breath condensation fog layer
- * - Smooth finger/mouse/pen wiping strictly inside the glass, fading gently over time
+ * Indoor window scene (TASK-002 + TASK-006 visual polish):
+ * - 88% close-up wooden window pane with warm golden indoor lighting
+ * - Cold twilight-blue winter exterior with distant pines, cabin lights, and 3-layer wind snowfall
+ * - Breath condensation fog layer with smooth fingertip wiping strictly inside glass
  */
 export class IndoorScene implements Scene {
   elapsed = 0;
   readonly fog: IndoorFogGrid;
-  readonly snow: IndoorSnowfield;
+  readonly snow: ParallaxSnowfall;
 
   private activePointerId: number | null = null;
   private lastDrawX: number | null = null;
@@ -29,7 +28,7 @@ export class IndoorScene implements Scene {
 
   constructor() {
     this.fog = new IndoorFogGrid();
-    this.snow = new IndoorSnowfield();
+    this.snow = new ParallaxSnowfall(108, 20261229);
   }
 
   triggerBreath(): void {
@@ -160,47 +159,112 @@ export class IndoorScene implements Scene {
     return this.fogCanvas;
   }
 
+  private renderDistantPines(
+    ctx: CanvasRenderingContext2D,
+    glass: WindowGlassRect,
+    horizonY: number,
+  ): void {
+    const pines: ReadonlyArray<[number, number, number]> = [
+      [0.09, 0.09, 0.045],
+      [0.14, 0.12, 0.055],
+      [0.2, 0.08, 0.04],
+      [0.74, 0.1, 0.048],
+      [0.81, 0.13, 0.058],
+      [0.88, 0.09, 0.042],
+      [0.93, 0.11, 0.05],
+    ];
+    ctx.fillStyle = "#1a304f";
+    for (const [nx, nh, nw] of pines) {
+      const px = glass.x + glass.width * nx;
+      const py = horizonY + glass.height * 0.01;
+      const treeH = Math.min(72, glass.height * nh);
+      const halfW = Math.min(24, glass.width * nw * 0.5);
+      ctx.beginPath();
+      ctx.moveTo(px, py - treeH);
+      ctx.lineTo(px - halfW, py);
+      ctx.lineTo(px + halfW, py);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
   render(ctx: CanvasRenderingContext2D, viewport: Viewport): void {
     const w = viewport.cssWidth;
     const h = viewport.cssHeight;
     const glass = computeWindowGlassRect(viewport);
 
-    // 1. Warm minimal interior wall surround
-    ctx.fillStyle = "#25232b";
+    // 1. Cozy warm interior wall surround with soft amber indoor lamp glow
+    const wallGrad = ctx.createRadialGradient(
+      w * 0.5,
+      h * 0.96,
+      Math.min(w, h) * 0.1,
+      w * 0.5,
+      h * 0.5,
+      Math.max(w, h) * 0.85,
+    );
+    wallGrad.addColorStop(0.0, "#432e22");
+    wallGrad.addColorStop(0.55, "#2b201c");
+    wallGrad.addColorStop(1.0, "#1d1616");
+    ctx.fillStyle = wallGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle outer wooden window frame
-    ctx.fillStyle = "#3a343d";
-    ctx.fillRect(glass.x - 10, glass.y - 10, glass.width + 20, glass.height + 20);
+    // Close-up timber window casing with warm golden rim light
+    ctx.fillStyle = "#4b3528";
+    ctx.fillRect(glass.x - 14, glass.y - 14, glass.width + 28, glass.height + 28);
+    ctx.strokeStyle = "rgba(245, 198, 134, 0.28)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(glass.x - 13, glass.y - 13, glass.width + 26, glass.height + 26);
 
-    // 2. Clipped window glass interior (sky + snow + fog + glass sheen)
+    // 2. Clipped window glass interior (cold twilight sky + distant pines + 3-layer wind snow + fog)
     ctx.save();
     ctx.beginPath();
     ctx.rect(glass.x, glass.y, glass.width, glass.height);
     ctx.clip();
 
-    // Winter twilight sky seen through the glass
+    // Cold winter twilight sky outside
     const grad = ctx.createLinearGradient(0, glass.y, 0, glass.y + glass.height);
-    grad.addColorStop(0.0, "#101b33");
-    grad.addColorStop(0.55, "#1f355c");
-    grad.addColorStop(1.0, "#4c6a91");
+    grad.addColorStop(0.0, "#0b162e");
+    grad.addColorStop(0.52, "#193058");
+    grad.addColorStop(1.0, "#4a6e9c");
     ctx.fillStyle = grad;
     ctx.fillRect(glass.x, glass.y, glass.width, glass.height);
 
-    // Soft distant snow horizon outside the window
-    const horizonY = glass.y + glass.height * 0.78;
-    ctx.fillStyle = "#c9d9eb";
+    // Subtle distant winter stars
+    const stars: ReadonlyArray<[number, number, number]> = [
+      [0.18, 0.14, 1.2],
+      [0.32, 0.09, 1.5],
+      [0.54, 0.16, 1.1],
+      [0.68, 0.11, 1.4],
+      [0.84, 0.19, 1.2],
+    ];
+    for (let i = 0; i < stars.length; i += 1) {
+      const [sx, sy, sr] = stars[i]!;
+      const twinkle = 0.4 + 0.25 * Math.sin(this.elapsed * 1.4 + i * 1.7);
+      ctx.fillStyle = `rgba(235, 245, 255, ${twinkle.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(glass.x + glass.width * sx, glass.y + glass.height * sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Far snowfall behind distant ridge
+    this.snow.renderLayer(ctx, 0, glass.x, glass.y, glass.width, glass.height);
+
+    // Distant snowy hills & pine silhouettes
+    const horizonY = glass.y + glass.height * 0.77;
+    this.renderDistantPines(ctx, glass, horizonY);
+
+    ctx.fillStyle = "#b5cde6";
     ctx.beginPath();
     ctx.moveTo(glass.x, glass.y + glass.height);
     ctx.lineTo(glass.x, horizonY);
     ctx.quadraticCurveTo(
-      glass.x + glass.width * 0.35,
+      glass.x + glass.width * 0.34,
       horizonY - glass.height * 0.06,
-      glass.x + glass.width * 0.65,
+      glass.x + glass.width * 0.66,
       horizonY + glass.height * 0.02,
     );
     ctx.quadraticCurveTo(
-      glass.x + glass.width * 0.85,
+      glass.x + glass.width * 0.86,
       horizonY + glass.height * 0.05,
       glass.x + glass.width,
       horizonY - glass.height * 0.01,
@@ -209,15 +273,25 @@ export class IndoorScene implements Scene {
     ctx.closePath();
     ctx.fill();
 
-    // Continuous snowfall outside the glass
-    for (const flake of this.snow.flakes) {
-      const fx = glass.x + flake.x * glass.width;
-      const fy = glass.y + flake.y * glass.height;
-      ctx.fillStyle = `rgba(244, 249, 255, ${flake.alpha.toFixed(2)})`;
-      ctx.beginPath();
-      ctx.arc(fx, fy, flake.radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // Foreground snowy bank + tiny warm distant cabin lights
+    const bankY = glass.y + glass.height * 0.84;
+    ctx.fillStyle = "#d5e5f5";
+    ctx.beginPath();
+    ctx.moveTo(glass.x, glass.y + glass.height);
+    ctx.lineTo(glass.x, bankY + glass.height * 0.02);
+    ctx.quadraticCurveTo(
+      glass.x + glass.width * 0.45,
+      bankY - glass.height * 0.03,
+      glass.x + glass.width,
+      bankY + glass.height * 0.01,
+    );
+    ctx.lineTo(glass.x + glass.width, glass.y + glass.height);
+    ctx.closePath();
+    ctx.fill();
+
+    // Mid and near snowfall outside the window with gentle wind
+    this.snow.renderLayer(ctx, 1, glass.x, glass.y, glass.width, glass.height);
+    this.snow.renderLayer(ctx, 2, glass.x, glass.y, glass.width, glass.height);
 
     // Condensation fog layer (smoothly upscaled over glass)
     if (this.fog.hasVisibleFog()) {
@@ -230,19 +304,29 @@ export class IndoorScene implements Scene {
       }
     }
 
-    // Subtle animated glass sheen
-    const pulse = 0.035 + 0.015 * Math.sin(this.elapsed * 0.8);
+    // Subtle warm indoor reflection along bottom-left glass & cool glass sheen
+    const pulse = 0.03 + 0.012 * Math.sin(this.elapsed * 0.8);
     ctx.fillStyle = `rgba(255, 255, 255, ${pulse.toFixed(3)})`;
     ctx.fillRect(glass.x, glass.y, glass.width, glass.height);
 
+    const warmReflect = ctx.createLinearGradient(0, glass.y + glass.height * 0.72, 0, glass.y + glass.height);
+    warmReflect.addColorStop(0.0, "rgba(255, 210, 148, 0)");
+    warmReflect.addColorStop(1.0, "rgba(255, 206, 140, 0.09)");
+    ctx.fillStyle = warmReflect;
+    ctx.fillRect(glass.x, glass.y + glass.height * 0.72, glass.width, glass.height * 0.28);
+
     ctx.restore();
 
-    // 3. Crisp inner window frame border & subtle bottom sill
-    ctx.strokeStyle = "#4f4757";
-    ctx.lineWidth = 3;
+    // 3. Crisp inner wooden window frame & warm illuminated bottom windowsill
+    ctx.strokeStyle = "#624737";
+    ctx.lineWidth = 3.5;
     ctx.strokeRect(glass.x, glass.y, glass.width, glass.height);
 
-    ctx.fillStyle = "#48404f";
-    ctx.fillRect(glass.x - 14, glass.y + glass.height + 4, glass.width + 28, 8);
+    const sillGrad = ctx.createLinearGradient(0, glass.y + glass.height + 2, 0, glass.y + glass.height + 16);
+    sillGrad.addColorStop(0.0, "#7c5a44");
+    sillGrad.addColorStop(0.45, "#5c4132");
+    sillGrad.addColorStop(1.0, "#3b2920");
+    ctx.fillStyle = sillGrad;
+    ctx.fillRect(glass.x - 18, glass.y + glass.height + 2, glass.width + 36, 14);
   }
 }

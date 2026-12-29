@@ -13,8 +13,8 @@
 | `TASK-002` | Cảnh trong nhà: cửa kính 85–90%, tuyết ngoài trời, hà hơi tạo sương, vẽ xóa sương & mờ dần | `Done (có điều kiện)` | `TASK-001` | `docs/handoffs/TASK-002-DEV.md` |
 | `TASK-003` | Cảnh ngoài trời: gom tuyết thành quả cầu, dấu vết trên nền tuyết, kéo thả quả cầu tự tạo | `Done (có điều kiện)` | `TASK-001` | `docs/handoffs/TASK-003-DEV.md` |
 | `TASK-004` | Xếp 2 hoặc 3 quả cầu thành người tuyết, luật kích thước & sụp đổ kèm bụi tuyết | `Done (có điều kiện)` | `TASK-003` | `docs/handoffs/TASK-004-DEV.md` |
-| `TASK-005` | Khuôn vịt, phụ kiện, undo/xóa, giữ trạng thái khi chuyển cảnh | `Review` | `TASK-002`, `TASK-004` | `docs/handoffs/TASK-005-DEV.md` |
-| `TASK-006` | Hoàn thiện animation, tuyết theo lớp/gió, tối ưu hiệu năng & trải nghiệm chuột/touch | `Todo` | `TASK-005` | `docs/handoffs/TASK-006-DEV.md` |
+| `TASK-005` | Khuôn vịt, phụ kiện, undo/xóa, giữ trạng thái khi chuyển cảnh | `Done (có điều kiện)` | `TASK-002`, `TASK-004` | `docs/handoffs/TASK-005-DEV.md` |
+| `TASK-006` | Hoàn thiện animation, tuyết theo lớp/gió, tối ưu hiệu năng & trải nghiệm chuột/touch | `Review` | `TASK-005` | `docs/handoffs/TASK-006-DEV.md` |
 
 ---
 
@@ -92,7 +92,7 @@
 ---
 
 ### TASK-005 — Khuôn vịt, phụ kiện, undo/xóa & giữ trạng thái khi chuyển cảnh
-- **Trạng thái:** `Review` *(nhánh `feat/task-005-duck-accessories-undo`, baseline `012500a`, chờ Codex review & Project Owner phê duyệt)*
+- **Trạng thái:** `Done (có điều kiện)` *(Project Owner duyệt chức năng tại `a7a18e5` trên nhánh `feat/task-005-duck-accessories-undo`; giữ kiểm thử điện thoại thật iOS/Android là `NOT VERIFIED`.)*
 - **Phạm vi file (`Locked Scope`):**
   - `src/scenes/accessories.ts`, `src/scenes/accessories.test.ts`, `src/scenes/snowman.ts`, `src/scenes/snowBall.ts`, `src/scenes/outdoor.ts`
   - `src/engine/app.ts`, `src/main.ts`, `index.html`, `src/styles.css`, `package.json` *(chạy test, 0 dependency mới)*
@@ -107,10 +107,11 @@
 ---
 
 ### TASK-006 — Hoàn thiện animation, tuyết theo lớp/gió, kiểm tra hiệu năng & trải nghiệm chuột/touch
-- **Trạng thái:** `Todo`
+- **Trạng thái:** `Review` *(nhánh `feat/task-006-visual-polish-perf`, baseline `9da7734`, chờ Codex review & Project Owner phê duyệt)*
 - **Phạm vi file (`Locked Scope`):**
-  - `src/scenes/**`, `src/engine/**`, `src/styles.css`, `src/main.ts`
-  - `TASKS.md`, `docs/handoffs/TASK-006-DEV.md`
+  - `src/scenes/snowfall.ts`, `src/scenes/snowfall.test.ts`, `src/scenes/indoor.ts`, `src/scenes/outdoor.ts`, `src/scenes/snowBall.ts`
+  - `src/engine/scene.ts`, `src/engine/app.ts`, `src/main.ts`, `index.html`, `src/styles.css`, `package.json`
+  - `TASKS.md`, `docs/handoffs/TASK-006-DEV.md`, `docs/handoffs/TASK-006-media/*`
 - **Tiêu chí nghiệm thu:**
   1. Tuyết rơi đa lớp (parallax độ sâu, kích thước, độ mờ) và phản ứng mềm mại với gió ở cả 2 cảnh.
   2. Chuyển cảnh và tương tác có animation mượt mà, cảm giác tự nhiên bám sát ảnh tham chiếu.
