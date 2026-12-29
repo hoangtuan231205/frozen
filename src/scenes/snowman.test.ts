@@ -1,0 +1,216 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Engine } from "../engine/app.ts";
+import { createViewport, type PointerPoint, type Viewport } from "../engine/scene.ts";
+import {
+  computeSnowfieldBounds,
+  MAX_SNOWBALLS,
+  SnowballWorld,
+  snowballToScreen,
+  type Snowball,
+} from "./snowBall.ts";
+import { canStackOn, snowmanTiersToScreen } from "./snowman.ts";
+
+function pt(
+  x: number,
+  y: number,
+  pointerId = 1,
+  pointerType: PointerPoint["pointerType"] = "mouse",
+): PointerPoint {
+  return { pointerId, x, y, pressure: 0.5, pointerType, isPrimary: true };
+}
+
+function addBall(
+  world: SnowballWorld,
+  vp: Viewport,
+  id: number,
+  x: number,
+  y: number,
+  radiusPx: number,
+): Snowball {
+  const bounds = computeSnowfieldBounds(vp);
+  const ball: Snowball = {
+    id,
+    nx: x / bounds.width,
+    ny: (y - bounds.topY) / bounds.height,
+    radiusNorm: radiusPx / bounds.minSide,
+    rollAngle: 0,
+  };
+  world.balls.push(ball);
+  return ball;
+}
+
+function dragAndDrop(
+  world: SnowballWorld,
+  vp: Viewport,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+  pointerId: number,
+  pointerType: PointerPoint["pointerType"] = "mouse",
+): void {
+  world.onPointerDown(pt(fromX, fromY, pointerId, pointerType), vp);
+  world.onPointerMove(pt(toX, toY, pointerId, pointerType), vp);
+  world.onPointerUp(pt(toX, toY, pointerId, pointerType), vp);
+}
+
+test("size rule: 40->25->20 and 40->25->25 stand firm; 40->25->30 collapses", () => {
+  const vp = createViewport(1280, 720, 1);
+  const bounds = computeSnowfieldBounds(vp);
+
+  assert.equal(canStackOn(25 / 720, 40 / 720), true);
+  assert.equal(canStackOn(20 / 720, 25 / 720), true);
+  assert.equal(canStackOn(25 / 720, 25 / 720), true);
+  assert.equal(canStackOn(30 / 720, 25 / 720), false);
+
+  // Case A: 40 -> 25 -> 20 stands firm and auto-centers
+  const worldA = new SnowballWorld();
+  addBall(worldA, vp, 1, 500, 620, 40);
+  addBall(worldA, vp, 2, 300, 620, 25);
+  addBall(worldA, vp, 3, 700, 620, 20);
+
+  // Drop 25 slightly off-center (+12px) above 40 -> auto-centers into 2-tier snowman
+  dragAndDrop(worldA, vp, 300, 620, 512, 560, 1);
+  assert.equal(worldA.snowmen.length, 1);
+  assert.equal(worldA.snowmen[0]!.tiers.length, 2);
+
+  // Drop 20 above tier 2 -> 3-tier snowman
+  const tiersA2 = snowmanTiersToScreen(worldA.snowmen[0]!, bounds);
+  dragAndDrop(worldA, vp, 700, 620, tiersA2[1]!.x - 8, tiersA2[1]!.y - 36, 2);
+  assert.equal(worldA.snowmen.length, 1);
+  assert.equal(worldA.snowmen[0]!.tiers.length, 3);
+  assert.equal(worldA.totalSnowballCount, 3);
+
+  const tiersA3 = snowmanTiersToScreen(worldA.snowmen[0]!, bounds);
+  assert.equal(tiersA3[0]!.x, tiersA3[1]!.x);
+  assert.equal(tiersA3[1]!.x, tiersA3[2]!.x);
+
+  // Case B: 40 -> 25 -> 25 (equal size allowed) stands firm
+  const worldB = new SnowballWorld();
+  addBall(worldB, vp, 1, 500, 620, 40);
+  addBall(worldB, vp, 2, 300, 620, 25);
+  addBall(worldB, vp, 3, 700, 620, 25);
+  dragAndDrop(worldB, vp, 300, 620, 500, 560, 1);
+  const tiersB2 = snowmanTiersToScreen(worldB.snowmen[0]!, bounds);
+  dragAndDrop(worldB, vp, 700, 620, tiersB2[1]!.x, tiersB2[1]!.y - 40, 2);
+  assert.equal(worldB.snowmen.length, 1);
+  assert.equal(worldB.snowmen[0]!.tiers.length, 3);
+  assert.equal(worldB.totalSnowballCount, 3);
+
+  // Case C: 40 -> 25 -> 30 collapses with falling balls + dust and preserves all 3 balls
+  const worldC = new SnowballWorld();
+  addBall(worldC, vp, 1, 500, 620, 40);
+  addBall(worldC, vp, 2, 300, 620, 25);
+  addBall(worldC, vp, 3, 700, 620, 30);
+  dragAndDrop(worldC, vp, 300, 620, 500, 560, 1);
+  const tiersC2 = snowmanTiersToScreen(worldC.snowmen[0]!, bounds);
+  dragAndDrop(worldC, vp, 700, 620, tiersC2[1]!.x, tiersC2[1]!.y - 45, 2);
+
+  assert.equal(worldC.snowmen.length, 0);
+  assert.equal(worldC.fallingBalls.length, 2);
+  assert.ok(worldC.dust.length >= 16);
+  assert.equal(worldC.totalSnowballCount, 3);
+
+  // Advance simulation until all falling balls settle -> 3 loose balls, 0 lost
+  for (let i = 0; i < 120; i += 1) {
+    worldC.update(0.05);
+  }
+  assert.equal(worldC.fallingBalls.length, 0);
+  assert.equal(worldC.balls.length, 3);
+  assert.equal(worldC.totalSnowballCount, 3);
+});
+
+test("mobile landscape allows dragging above horizon to stack tier 3 while tapping empty sky creates nothing", () => {
+  const vp = createViewport(844, 390, 2);
+  const bounds = computeSnowfieldBounds(vp);
+  const world = new SnowballWorld();
+
+  // Tapping/dragging empty sky still creates 0 snowballs
+  world.onPointerDown(pt(400, 80, 1, "touch"), vp);
+  world.onPointerMove(pt(520, 80, 1, "touch"), vp);
+  world.onPointerUp(pt(520, 80, 1, "touch"), vp);
+  assert.equal(world.totalSnowballCount, 0);
+
+  // Place 3 balls on mobile landscape snowfield (topY = 226.2)
+  addBall(world, vp, 1, 420, 310, 34);
+  addBall(world, vp, 2, 220, 320, 26);
+  addBall(world, vp, 3, 620, 320, 20);
+
+  // Assemble tier 2
+  dragAndDrop(world, vp, 220, 320, 420, 260, 2, "touch");
+  assert.equal(world.snowmen.length, 1);
+  assert.equal(world.snowmen[0]!.tiers.length, 2);
+
+  // Tier 3 drop target is ABOVE the horizon (y < bounds.topY = 226.2)
+  const tiers2 = snowmanTiersToScreen(world.snowmen[0]!, bounds);
+  const targetY = tiers2[1]!.y - (tiers2[1]!.radius + 20) * 0.84;
+  assert.ok(targetY < bounds.topY, `Expected tier 3 targetY (${targetY}) < topY (${bounds.topY})`);
+
+  dragAndDrop(world, vp, 620, 320, tiers2[1]!.x, targetY, 3, "touch");
+  assert.equal(world.snowmen.length, 1);
+  assert.equal(world.snowmen[0]!.tiers.length, 3);
+  assert.equal(world.totalSnowballCount, 3);
+});
+
+test("rotation and scene switching preserve assembled snowmen without breaking them", () => {
+  const engine = new Engine(390, 844, 2);
+  engine.setScene("outdoor");
+  const vpPortrait = engine.viewport;
+  const world = engine.outdoor.world;
+
+  addBall(world, vpPortrait, 1, 200, 720, 34);
+  addBall(world, vpPortrait, 2, 100, 720, 24);
+  addBall(world, vpPortrait, 3, 300, 720, 18);
+
+  dragAndDrop(world, vpPortrait, 100, 720, 200, 670, 1, "touch");
+  const t2 = snowmanTiersToScreen(world.snowmen[0]!, computeSnowfieldBounds(vpPortrait));
+  dragAndDrop(world, vpPortrait, 300, 720, t2[1]!.x, t2[1]!.y - 35, 2, "touch");
+  assert.equal(world.snowmen.length, 1);
+  assert.equal(world.snowmen[0]!.tiers.length, 3);
+
+  // Rotate portrait -> landscape -> portrait and switch Outdoor -> Indoor -> Outdoor
+  engine.resize(844, 390, 2);
+  const tLandscape = snowmanTiersToScreen(world.snowmen[0]!, computeSnowfieldBounds(engine.viewport));
+  assert.equal(tLandscape.length, 3);
+  assert.equal(tLandscape[0]!.x, tLandscape[1]!.x);
+  assert.equal(tLandscape[1]!.x, tLandscape[2]!.x);
+
+  engine.setScene("indoor");
+  engine.update(0.05);
+  engine.setScene("outdoor");
+  engine.resize(390, 844, 2);
+
+  assert.equal(world.snowmen.length, 1);
+  assert.equal(world.snowmen[0]!.tiers.length, 3);
+  assert.equal(world.totalSnowballCount, 3);
+});
+
+test("reaching 24-ball cap blocks creating new snowballs instead of deleting the oldest ball", () => {
+  const vp = createViewport(1280, 720, 1);
+  const world = new SnowballWorld();
+
+  for (let i = 1; i <= MAX_SNOWBALLS; i += 1) {
+    const col = (i - 1) % 6;
+    const row = Math.floor((i - 1) / 6);
+    addBall(world, vp, i, 120 + col * 180, 460 + row * 60, 18);
+  }
+  assert.equal(world.totalSnowballCount, MAX_SNOWBALLS);
+  assert.equal(world.isAtBallLimit, true);
+  const firstId = world.balls[0]!.id;
+
+  // Attempt to roll a 25th ball on empty snow -> blocked, oldest ball kept
+  world.onPointerDown(pt(60, 690, 10, "mouse"), vp);
+  world.onPointerMove(pt(240, 690, 10, "mouse"), vp);
+  world.onPointerUp(pt(240, 690, 10, "mouse"), vp);
+
+  assert.equal(world.totalSnowballCount, MAX_SNOWBALLS);
+  assert.equal(world.balls[0]!.id, firstId);
+
+  // Existing snowballs can still be selected, dragged, and stacked even at the cap
+  const b0 = snowballToScreen(world.balls[0]!, computeSnowfieldBounds(vp));
+  const b1 = snowballToScreen(world.balls[1]!, computeSnowfieldBounds(vp));
+  dragAndDrop(world, vp, b1.x, b1.y, b0.x, b0.y - 30, 11, "mouse");
+  assert.equal(world.snowmen.length, 1);
+  assert.equal(world.totalSnowballCount, MAX_SNOWBALLS);
+});

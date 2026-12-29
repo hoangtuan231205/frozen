@@ -7,6 +7,7 @@ import {
   type Snowball,
   type SnowfieldBounds,
 } from "./snowBall.ts";
+import { snowmanTiersToScreen, type Snowman } from "./snowman.ts";
 
 /**
  * Outdoor snowfield scene (TASK-003):
@@ -83,31 +84,33 @@ export class OutdoorScene implements Scene {
     ctx.restore();
   }
 
-  private renderSnowball(
+  private renderSnowballAt(
     ctx: CanvasRenderingContext2D,
-    ball: Snowball,
-    bounds: SnowfieldBounds,
+    x: number,
+    y: number,
+    radius: number,
+    rollAngle: number,
     isActive: boolean,
+    drawGroundShadow: boolean,
   ): void {
-    const { x, y, radius } = snowballToScreen(ball, bounds);
     const liftY = isActive ? -3 : 0;
 
-    // Ground contact shadow
     ctx.save();
-    ctx.fillStyle = isActive ? "rgba(74, 102, 138, 0.24)" : "rgba(74, 102, 138, 0.28)";
-    ctx.beginPath();
-    ctx.ellipse(
-      x,
-      y + radius * 0.84,
-      radius * (isActive ? 0.94 : 0.88),
-      radius * 0.28,
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
+    if (drawGroundShadow) {
+      ctx.fillStyle = isActive ? "rgba(74, 102, 138, 0.22)" : "rgba(74, 102, 138, 0.28)";
+      ctx.beginPath();
+      ctx.ellipse(
+        x,
+        y + radius * 0.84,
+        radius * (isActive ? 0.94 : 0.88),
+        radius * 0.28,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+    }
 
-    // Snowball body with soft 3D winter lighting
     const bodyY = y + liftY;
     const grad = ctx.createRadialGradient(
       x - radius * 0.32,
@@ -126,10 +129,9 @@ export class OutdoorScene implements Scene {
     ctx.arc(x, bodyY, radius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Subtle rolling snow texture specks rotating with rollAngle
     ctx.fillStyle = "rgba(176, 200, 224, 0.45)";
     for (let i = 0; i < 3; i += 1) {
-      const a = ball.rollAngle + i * 2.1;
+      const a = rollAngle + i * 2.1;
       const sx = x + Math.cos(a) * radius * 0.48;
       const sy = bodyY + Math.sin(a) * radius * 0.36;
       ctx.beginPath();
@@ -137,13 +139,84 @@ export class OutdoorScene implements Scene {
       ctx.fill();
     }
 
-    // Crisp soft rim highlight when selected/rolling
     ctx.strokeStyle = isActive ? "rgba(255, 255, 255, 0.92)" : "rgba(192, 212, 232, 0.65)";
     ctx.lineWidth = isActive ? 2 : 1.25;
     ctx.beginPath();
     ctx.arc(x, bodyY, radius, 0, Math.PI * 2);
     ctx.stroke();
 
+    ctx.restore();
+  }
+
+  private renderSnowball(
+    ctx: CanvasRenderingContext2D,
+    ball: Snowball,
+    bounds: SnowfieldBounds,
+    isActive: boolean,
+  ): void {
+    const { x, y, radius } = snowballToScreen(ball, bounds, isActive);
+    const onGround = y >= bounds.topY;
+    this.renderSnowballAt(ctx, x, y, radius, ball.rollAngle, isActive, onGround);
+  }
+
+  private renderSnowman(
+    ctx: CanvasRenderingContext2D,
+    snowman: Snowman,
+    bounds: SnowfieldBounds,
+  ): void {
+    const tiers = snowmanTiersToScreen(snowman, bounds);
+    if (tiers.length === 0) return;
+
+    const settleBounce = Math.sin(snowman.settleProgress * Math.PI) * 2.5 * (1 - snowman.settleProgress);
+
+    for (let i = 0; i < tiers.length; i += 1) {
+      const tier = tiers[i]!;
+      const yOffset = i === tiers.length - 1 ? -settleBounce : 0;
+
+      // Subtle snow-seam shadow between stacked tiers
+      if (i > 0) {
+        ctx.save();
+        ctx.fillStyle = "rgba(104, 134, 170, 0.22)";
+        ctx.beginPath();
+        ctx.ellipse(
+          tier.x,
+          tier.y + yOffset + tier.radius * 0.78,
+          tier.radius * 0.72,
+          tier.radius * 0.2,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+        ctx.restore();
+      }
+
+      this.renderSnowballAt(
+        ctx,
+        tier.x,
+        tier.y + yOffset,
+        tier.radius,
+        tier.ball.rollAngle,
+        false,
+        i === 0,
+      );
+    }
+  }
+
+  private renderDust(ctx: CanvasRenderingContext2D, bounds: SnowfieldBounds): void {
+    if (this.world.dust.length === 0) return;
+
+    ctx.save();
+    for (const p of this.world.dust) {
+      const progress = Math.min(1, p.life / p.maxLife);
+      const px = p.nx * bounds.width;
+      const py = p.yRatio * bounds.bottomY;
+      const alpha = (1 - progress) * 0.8;
+      ctx.fillStyle = `rgba(245, 250, 255, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, p.radiusPx * (1 + progress * 0.45), 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -222,16 +295,37 @@ export class OutdoorScene implements Scene {
     // Compacted snow tracks
     this.renderTracks(ctx, bounds);
 
-    // Resting snowballs
-    const draggingId = this.world.draggingBallId;
-    for (const ball of this.world.balls) {
-      this.renderSnowball(ctx, ball, bounds, ball.id === draggingId);
+    // Assembled 2-tier and 3-tier snowmen
+    for (const snowman of this.world.snowmen) {
+      this.renderSnowman(ctx, snowman, bounds);
     }
 
-    // Active rolling snowball + kicked-up snow puffs
+    // Falling snowballs (collapse / sky drop)
+    for (const falling of this.world.fallingBalls) {
+      const fx = falling.nx * bounds.width;
+      const fy = falling.yRatio * bounds.bottomY;
+      const fr = radiusNormToPx(falling.ball.radiusNorm, bounds);
+      this.renderSnowballAt(ctx, fx, fy, fr, falling.ball.rollAngle, false, false);
+    }
+
+    // Resting loose snowballs (dragged ball rendered on top)
+    const draggingId = this.world.draggingBallId;
+    for (const ball of this.world.balls) {
+      if (ball.id === draggingId) continue;
+      this.renderSnowball(ctx, ball, bounds, false);
+    }
+    if (draggingId !== null) {
+      const dragged = this.world.balls.find((b) => b.id === draggingId);
+      if (dragged) {
+        this.renderSnowball(ctx, dragged, bounds, true);
+      }
+    }
+
+    // Active rolling snowball + kicked-up snow puffs + collapse/settle dust
     if (this.world.rollingBall) {
       this.renderSnowball(ctx, this.world.rollingBall, bounds, true);
     }
     this.renderPuffs(ctx, bounds);
+    this.renderDust(ctx, bounds);
   }
 }

@@ -1,4 +1,15 @@
 import type { PointerPoint, Viewport } from "../engine/scene.ts";
+import {
+  canStackOn,
+  createDustBurst,
+  FALL_GRAVITY_RATIO,
+  findStackTarget,
+  MAX_SNOWMAN_TIERS,
+  snowmanTiersToScreen,
+  type FallingBall,
+  type SnowDustParticle,
+  type Snowman,
+} from "./snowman.ts";
 
 export interface SnowfieldBounds {
   readonly width: number;
@@ -81,11 +92,17 @@ export function radiusNormToPx(radiusNorm: number, bounds: SnowfieldBounds): num
   return Math.max(MIN_RADIUS_PX, Math.min(MAX_RADIUS_PX, radiusNorm * bounds.minSide));
 }
 
-export function snowballToScreen(ball: Snowball, bounds: SnowfieldBounds): SnowballScreen {
+export function snowballToScreen(
+  ball: Snowball,
+  bounds: SnowfieldBounds,
+  allowAboveHorizon = false,
+): SnowballScreen {
   const radius = radiusNormToPx(ball.radiusNorm, bounds);
   const minX = Math.min(bounds.width * 0.5, radius);
   const maxX = Math.max(minX, bounds.width - radius);
-  const minY = bounds.topY + Math.min(bounds.height * 0.5, radius * 0.4);
+  const minY = allowAboveHorizon
+    ? Math.min(bounds.bottomY * 0.5, radius * 0.55)
+    : bounds.topY + Math.min(bounds.height * 0.5, radius * 0.4);
   const maxY = Math.max(minY, bounds.bottomY - radius * 0.55);
 
   const rawX = ball.nx * bounds.width;
@@ -95,6 +112,28 @@ export function snowballToScreen(ball: Snowball, bounds: SnowfieldBounds): Snowb
     x: Math.max(minX, Math.min(maxX, rawX)),
     y: Math.max(minY, Math.min(maxY, rawY)),
     radius,
+  };
+}
+
+function clampDragToViewportNorm(
+  x: number,
+  y: number,
+  radiusPx: number,
+  bounds: SnowfieldBounds,
+): { nx: number; ny: number; clampedX: number; clampedY: number } {
+  const minX = Math.min(bounds.width * 0.5, radiusPx);
+  const maxX = Math.max(minX, bounds.width - radiusPx);
+  const minY = Math.min(bounds.bottomY * 0.5, radiusPx * 0.55);
+  const maxY = Math.max(minY, bounds.bottomY - radiusPx * 0.55);
+
+  const clampedX = Math.max(minX, Math.min(maxX, x));
+  const clampedY = Math.max(minY, Math.min(maxY, y));
+
+  return {
+    nx: clampedX / bounds.width,
+    ny: (clampedY - bounds.topY) / bounds.height,
+    clampedX,
+    clampedY,
   };
 }
 
@@ -152,15 +191,19 @@ interface ActiveDrag {
 }
 
 /**
- * Pure TypeScript outdoor snowball gathering, track, and drag/drop state (TASK-003).
- * No snowman stacking or collapse logic yet (reserved for TASK-004).
+ * Pure TypeScript outdoor snowball gathering, track, drag/drop, and snowman stacking state (TASK-003 + TASK-004).
  */
 export class SnowballWorld {
   readonly balls: Snowball[] = [];
+  readonly snowmen: Snowman[] = [];
+  readonly fallingBalls: FallingBall[] = [];
   readonly tracks: SnowTrackSegment[] = [];
   readonly puffs: RollPuff[] = [];
+  readonly dust: SnowDustParticle[] = [];
 
   private nextBallId = 1;
+  private nextSnowmanId = 1;
+  private dustSeed = 1;
   private activeRoll: ActiveRoll | null = null;
   private activeDrag: ActiveDrag | null = null;
 
@@ -178,6 +221,18 @@ export class SnowballWorld {
 
   get isDragging(): boolean {
     return this.activeDrag !== null;
+  }
+
+  get totalSnowballCount(): number {
+    let stacked = 0;
+    for (const m of this.snowmen) {
+      stacked += m.tiers.length;
+    }
+    return this.balls.length + stacked + this.fallingBalls.length;
+  }
+
+  get isAtBallLimit(): boolean {
+    return this.totalSnowballCount >= MAX_SNOWBALLS;
   }
 
   hitTestBall(
@@ -226,8 +281,8 @@ export class SnowballWorld {
       return;
     }
 
-    // 2. Otherwise start rolling only when pressing on the snowfield (not the sky)
-    if (!isPointInSnowfield(point.x, point.y, bounds)) {
+    // 2. Otherwise start rolling only when pressing on the snowfield (not the sky) and below ball cap
+    if (!isPointInSnowfield(point.x, point.y, bounds) || this.isAtBallLimit) {
       return;
     }
 
@@ -254,7 +309,8 @@ export class SnowballWorld {
       const radiusPx = radiusNormToPx(ball.radiusNorm, bounds);
       const targetX = point.x + this.activeDrag.offsetX;
       const targetY = point.y + this.activeDrag.offsetY;
-      const clamped = clampToSnowfieldNorm(targetX, targetY, radiusPx, bounds);
+      // Allow lifting existing snowballs above the horizon to stack tier 3 (including mobile landscape)
+      const clamped = clampDragToViewportNorm(targetX, targetY, radiusPx, bounds);
       ball.nx = clamped.nx;
       ball.ny = clamped.ny;
       return;
@@ -371,18 +427,207 @@ export class SnowballWorld {
     }
   }
 
-  onPointerUp(point: PointerPoint, _viewport: Viewport): void {
+  private emitDust(cssX: number, cssY: number, bounds: SnowfieldBounds, count: number): void {
+    const burst = createDustBurst(
+      cssX,
+      cssY,
+      bounds.width,
+      bounds.bottomY,
+      count,
+      this.dustSeed++,
+    );
+    this.dust.push(...burst);
+    if (this.dust.length > 160) {
+      this.dust.splice(0, this.dust.length - 160);
+    }
+  }
+
+  private launchFallingBall(
+    ball: Snowball,
+    startX: number,
+    startY: number,
+    vxNorm: number,
+    vyRatio: number,
+    targetNy: number,
+    bounds: SnowfieldBounds,
+  ): void {
+    this.fallingBalls.push({
+      ball,
+      nx: Math.max(0.04, Math.min(0.96, startX / Math.max(1, bounds.width))),
+      yRatio: Math.max(0.02, Math.min(0.98, startY / Math.max(1, bounds.bottomY))),
+      vxNorm,
+      vyRatio,
+      targetNy: Math.max(0.08, Math.min(0.88, targetNy)),
+      bounced: false,
+    });
+  }
+
+  private removeLooseBall(ballId: number): Snowball | null {
+    const idx = this.balls.findIndex((b) => b.id === ballId);
+    if (idx < 0) return null;
+    const [removed] = this.balls.splice(idx, 1);
+    return removed ?? null;
+  }
+
+  onPointerUp(point: PointerPoint, viewport: Viewport): void {
+    const bounds = computeSnowfieldBounds(viewport);
+
     if (this.activeDrag && this.activeDrag.pointerId === point.pointerId) {
+      const drag = this.activeDrag;
       this.activeDrag = null;
+
+      const dragged = this.balls.find((b) => b.id === drag.ballId);
+      if (!dragged) return;
+
+      const draggedScreen = snowballToScreen(dragged, bounds, true);
+      const target = findStackTarget(dragged, draggedScreen, this.balls, this.snowmen, bounds);
+
+      if (target && target.kind === "ball") {
+        const base = target.ball;
+        if (canStackOn(dragged.radiusNorm, base.radiusNorm)) {
+          this.removeLooseBall(dragged.id);
+          this.removeLooseBall(base.id);
+          this.snowmen.push({
+            id: this.nextSnowmanId++,
+            baseNx: base.nx,
+            baseNy: base.ny,
+            tiers: [base, dragged],
+            settleProgress: 0,
+          });
+          this.emitDust(
+            target.topScreen.x,
+            target.topScreen.y - target.topScreen.radius * 0.7,
+            bounds,
+            7,
+          );
+          return;
+        }
+
+        // Invalid size (top > bottom) -> tumble dragged ball off with snow dust burst, keep base
+        this.removeLooseBall(dragged.id);
+        const side = draggedScreen.x >= target.topScreen.x ? 1 : -1;
+        this.launchFallingBall(
+          dragged,
+          draggedScreen.x,
+          draggedScreen.y,
+          side * 0.16,
+          -0.18,
+          Math.max(0.16, base.ny + 0.04),
+          bounds,
+        );
+        this.emitDust(
+          target.topScreen.x,
+          target.topScreen.y - target.topScreen.radius * 0.6,
+          bounds,
+          16,
+        );
+        return;
+      }
+
+      if (target && target.kind === "snowman") {
+        const snowman = target.snowman;
+        const tiersScreen = snowmanTiersToScreen(snowman, bounds);
+
+        if (snowman.tiers.length >= MAX_SNOWMAN_TIERS) {
+          // Already 3 tiers: tumble extra ball off gently without breaking completed snowman
+          this.removeLooseBall(dragged.id);
+          const side = draggedScreen.x >= target.topScreen.x ? 1 : -1;
+          this.launchFallingBall(
+            dragged,
+            draggedScreen.x,
+            draggedScreen.y,
+            side * 0.17,
+            -0.15,
+            Math.max(0.18, snowman.baseNy + 0.04),
+            bounds,
+          );
+          this.emitDust(target.topScreen.x, target.topScreen.y, bounds, 12);
+          return;
+        }
+
+        const below = snowman.tiers[snowman.tiers.length - 1]!;
+        if (canStackOn(dragged.radiusNorm, below.radiusNorm)) {
+          this.removeLooseBall(dragged.id);
+          snowman.tiers.push(dragged);
+          snowman.settleProgress = 0;
+          this.emitDust(
+            target.topScreen.x,
+            target.topScreen.y - target.topScreen.radius * 0.7,
+            bounds,
+            8,
+          );
+          return;
+        }
+
+        // Invalid 3rd tier (top > tier 2, e.g. 40 -> 25 -> 30) -> collapse stack with falling balls + dust
+        this.removeLooseBall(dragged.id);
+        const smIdx = this.snowmen.indexOf(snowman);
+        if (smIdx >= 0) {
+          this.snowmen.splice(smIdx, 1);
+        }
+
+        const baseBall = snowman.tiers[0]!;
+        baseBall.nx = snowman.baseNx;
+        baseBall.ny = snowman.baseNy;
+        this.balls.push(baseBall);
+
+        const side = draggedScreen.x >= target.topScreen.x ? 1 : -1;
+        for (let i = 1; i < snowman.tiers.length; i += 1) {
+          const tierBall = snowman.tiers[i]!;
+          const tierScreen = tiersScreen[i] ?? target.topScreen;
+          this.launchFallingBall(
+            tierBall,
+            tierScreen.x,
+            tierScreen.y,
+            -side * 0.14,
+            -0.14,
+            Math.max(0.18, snowman.baseNy + 0.03),
+            bounds,
+          );
+        }
+        this.launchFallingBall(
+          dragged,
+          draggedScreen.x,
+          draggedScreen.y,
+          side * 0.18,
+          -0.2,
+          Math.max(0.22, snowman.baseNy + 0.05),
+          bounds,
+        );
+        this.emitDust(target.topScreen.x, target.topScreen.y, bounds, 22);
+        return;
+      }
+
+      // No stack target: if released above snowfield horizon, let it drop onto snowfield cleanly
+      if (draggedScreen.y < bounds.topY + draggedScreen.radius * 0.4) {
+        this.removeLooseBall(dragged.id);
+        this.launchFallingBall(
+          dragged,
+          draggedScreen.x,
+          draggedScreen.y,
+          0,
+          0.02,
+          0.16,
+          bounds,
+        );
+        return;
+      }
+
+      // Otherwise rest cleanly inside snowfield bounds
+      const clamped = clampToSnowfieldNorm(
+        draggedScreen.x,
+        draggedScreen.y,
+        draggedScreen.radius,
+        bounds,
+      );
+      dragged.nx = clamped.nx;
+      dragged.ny = clamped.ny;
       return;
     }
 
     if (this.activeRoll && this.activeRoll.pointerId === point.pointerId) {
-      if (this.activeRoll.ball) {
+      if (this.activeRoll.ball && !this.isAtBallLimit) {
         this.balls.push(this.activeRoll.ball);
-        if (this.balls.length > MAX_SNOWBALLS) {
-          this.balls.shift();
-        }
       }
       this.activeRoll = null;
     }
@@ -420,12 +665,59 @@ export class SnowballWorld {
 
   update(dt: number): void {
     if (dt <= 0) return;
+
+    for (const snowman of this.snowmen) {
+      if (snowman.settleProgress < 1) {
+        snowman.settleProgress = Math.min(1, snowman.settleProgress + dt / 0.18);
+      }
+    }
+
+    // Update falling snowballs from collapse or sky drops; settle back into loose balls
+    for (let i = this.fallingBalls.length - 1; i >= 0; i -= 1) {
+      const f = this.fallingBalls[i]!;
+      f.vyRatio += FALL_GRAVITY_RATIO * dt;
+      f.nx = Math.max(0.05, Math.min(0.95, f.nx + f.vxNorm * dt));
+      f.yRatio += f.vyRatio * dt;
+      f.ball.rollAngle += f.vxNorm * dt * 12;
+
+      const targetYRatio = SNOWFIELD_TOP_RATIO + f.targetNy * (1 - SNOWFIELD_TOP_RATIO);
+      if (f.yRatio >= targetYRatio) {
+        f.yRatio = targetYRatio;
+        if (!f.bounced && f.vyRatio > 0.25) {
+          f.vyRatio = -f.vyRatio * 0.25;
+          f.vxNorm *= 0.5;
+          f.bounced = true;
+          this.dust.push(
+            ...createDustBurst(f.nx * 1000, f.yRatio * 1000, 1000, 1000, 6, this.dustSeed++),
+          );
+        } else {
+          f.ball.nx = f.nx;
+          f.ball.ny = f.targetNy;
+          this.balls.push(f.ball);
+          this.fallingBalls.splice(i, 1);
+        }
+      }
+    }
+
     for (let i = this.puffs.length - 1; i >= 0; i -= 1) {
       const puff = this.puffs[i]!;
       puff.life += dt;
       if (puff.life >= puff.maxLife) {
         this.puffs.splice(i, 1);
       }
+    }
+
+    for (let i = this.dust.length - 1; i >= 0; i -= 1) {
+      const p = this.dust[i]!;
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        this.dust.splice(i, 1);
+        continue;
+      }
+      p.vyRatio += 0.45 * dt;
+      p.nx += p.vxNorm * dt;
+      p.yRatio += p.vyRatio * dt;
+      p.vxNorm *= Math.max(0, 1 - 2.2 * dt);
     }
   }
 }

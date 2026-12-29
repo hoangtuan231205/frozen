@@ -1,0 +1,186 @@
+import type { Snowball, SnowballScreen, SnowfieldBounds } from "./snowBall.ts";
+import { radiusNormToPx, snowballToScreen } from "./snowBall.ts";
+
+/** Vertical overlap ratio so stacked tiers nestle naturally into each other. */
+export const STACK_OVERLAP_FACTOR = 0.84;
+
+/** Maximum allowed tiers in a snowman (2 or 3 tiers). */
+export const MAX_SNOWMAN_TIERS = 3;
+
+/** Tolerance for comparing equal radii (allows top === below without float noise). */
+export const STACK_SIZE_EPSILON = 1e-5;
+
+/** Gravity in normalized viewport-height units per second^2 for falling snowballs. */
+export const FALL_GRAVITY_RATIO = 2.6;
+
+export interface Snowman {
+  readonly id: number;
+  baseNx: number;
+  baseNy: number;
+  readonly tiers: Snowball[];
+  settleProgress: number;
+}
+
+export interface SnowmanTierScreen {
+  readonly ball: Snowball;
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+}
+
+export interface FallingBall {
+  readonly ball: Snowball;
+  nx: number;
+  /** Vertical position normalized to full viewport height (0 = top, 1 = bottom). */
+  yRatio: number;
+  vxNorm: number;
+  vyRatio: number;
+  /** Landing position inside snowfield [0..1]. */
+  targetNy: number;
+  bounced: boolean;
+}
+
+export interface SnowDustParticle {
+  nx: number;
+  yRatio: number;
+  vxNorm: number;
+  vyRatio: number;
+  radiusPx: number;
+  life: number;
+  maxLife: number;
+}
+
+export type StackTarget =
+  | { readonly kind: "ball"; readonly ball: Snowball; readonly topScreen: SnowballScreen }
+  | { readonly kind: "snowman"; readonly snowman: Snowman; readonly topScreen: SnowballScreen };
+
+/**
+ * Size rule: upper tier must NOT be larger than the tier directly below it; equal is allowed.
+ * Examples: 40 -> 25 -> 20 (true), 40 -> 25 -> 25 (true), 40 -> 25 -> 30 (false).
+ */
+export function canStackOn(topRadiusNorm: number, belowRadiusNorm: number): boolean {
+  return topRadiusNorm <= belowRadiusNorm + STACK_SIZE_EPSILON;
+}
+
+/**
+ * Computes auto-centered screen positions for all tiers of an assembled snowman.
+ * Anchored mathematically to the base so resize/rotation preserves the stack cleanly.
+ */
+export function snowmanTiersToScreen(
+  snowman: Snowman,
+  bounds: SnowfieldBounds,
+): SnowmanTierScreen[] {
+  const result: SnowmanTierScreen[] = [];
+  const baseBall = snowman.tiers[0];
+  if (!baseBall) return result;
+
+  const baseAnchor: Snowball = {
+    ...baseBall,
+    nx: snowman.baseNx,
+    ny: snowman.baseNy,
+  };
+  const baseScreen = snowballToScreen(baseAnchor, bounds);
+  result.push({
+    ball: baseBall,
+    x: baseScreen.x,
+    y: baseScreen.y,
+    radius: baseScreen.radius,
+  });
+
+  for (let i = 1; i < snowman.tiers.length; i += 1) {
+    const prev = result[i - 1]!;
+    const tierBall = snowman.tiers[i]!;
+    const radius = radiusNormToPx(tierBall.radiusNorm, bounds);
+    const y = prev.y - (prev.radius + radius) * STACK_OVERLAP_FACTOR;
+    result.push({
+      ball: tierBall,
+      x: prev.x,
+      y,
+      radius,
+    });
+  }
+
+  return result;
+}
+
+/**
+ * Finds the best candidate loose ball or snowman top tier underneath a dropped snowball.
+ */
+export function findStackTarget(
+  dragged: Snowball,
+  draggedScreen: SnowballScreen,
+  looseBalls: readonly Snowball[],
+  snowmen: readonly Snowman[],
+  bounds: SnowfieldBounds,
+): StackTarget | null {
+  let bestTarget: StackTarget | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+
+  const evaluateCandidate = (topScreen: SnowballScreen, candidate: StackTarget): void => {
+    const maxDx = topScreen.radius * 0.95 + draggedScreen.radius * 0.45;
+    const dx = Math.abs(draggedScreen.x - topScreen.x);
+    if (dx > maxDx) return;
+
+    const minY = topScreen.y - (topScreen.radius + draggedScreen.radius) * 1.45;
+    const maxY = topScreen.y + topScreen.radius * 0.45;
+    if (draggedScreen.y < minY || draggedScreen.y > maxY) return;
+
+    const idealY = topScreen.y - (topScreen.radius + draggedScreen.radius) * STACK_OVERLAP_FACTOR;
+    const score = Math.hypot(draggedScreen.x - topScreen.x, draggedScreen.y - idealY);
+    if (score < bestScore) {
+      bestScore = score;
+      bestTarget = candidate;
+    }
+  };
+
+  for (const ball of looseBalls) {
+    if (ball.id === dragged.id) continue;
+    const topScreen = snowballToScreen(ball, bounds);
+    evaluateCandidate(topScreen, { kind: "ball", ball, topScreen });
+  }
+
+  for (const snowman of snowmen) {
+    const tiers = snowmanTiersToScreen(snowman, bounds);
+    const top = tiers[tiers.length - 1];
+    if (!top) continue;
+    evaluateCandidate(
+      { x: top.x, y: top.y, radius: top.radius },
+      { kind: "snowman", snowman, topScreen: { x: top.x, y: top.y, radius: top.radius } },
+    );
+  }
+
+  return bestTarget;
+}
+
+/**
+ * Emits a natural radial burst of snow dust particles (for collapse or landing feedback).
+ */
+export function createDustBurst(
+  cssX: number,
+  cssY: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  count: number,
+  seed: number,
+): SnowDustParticle[] {
+  const particles: SnowDustParticle[] = [];
+  const nx = Math.max(0, Math.min(1, cssX / Math.max(1, viewportWidth)));
+  const yRatio = Math.max(0, Math.min(1, cssY / Math.max(1, viewportHeight)));
+
+  for (let i = 0; i < count; i += 1) {
+    const frac = (i + 0.5) / count;
+    const angle = frac * Math.PI * 2 + (seed % 7) * 0.37;
+    const speedScale = 0.06 + ((i * 29 + seed * 13) % 10) * 0.014;
+    particles.push({
+      nx,
+      yRatio,
+      vxNorm: Math.cos(angle) * speedScale,
+      vyRatio: Math.sin(angle) * speedScale * 0.75 - 0.09,
+      radiusPx: 2.2 + ((i * 7 + seed) % 4) * 1.1,
+      life: 0,
+      maxLife: 0.45 + ((i * 11 + seed) % 5) * 0.08,
+    });
+  }
+
+  return particles;
+}
