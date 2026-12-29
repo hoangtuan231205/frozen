@@ -120,10 +120,21 @@ function clampToSnowfieldNorm(
   };
 }
 
+function clampPointerToSnowfield(
+  x: number,
+  y: number,
+  bounds: SnowfieldBounds,
+): { x: number; y: number } {
+  return {
+    x: Math.max(0, Math.min(bounds.width, x)),
+    y: Math.max(bounds.topY, Math.min(bounds.bottomY, y)),
+  };
+}
+
 interface ActiveRoll {
   readonly pointerId: number;
-  lastX: number | null;
-  lastY: number | null;
+  lastPtrX: number | null;
+  lastPtrY: number | null;
   traveledPx: number;
   ball: Snowball | null;
   lastTrackX: number | null;
@@ -220,14 +231,15 @@ export class SnowballWorld {
       return;
     }
 
+    const ptr = clampPointerToSnowfield(point.x, point.y, bounds);
     this.activeRoll = {
       pointerId: point.pointerId,
-      lastX: point.x,
-      lastY: point.y,
+      lastPtrX: ptr.x,
+      lastPtrY: ptr.y,
       traveledPx: 0,
       ball: null,
-      lastTrackX: point.x,
-      lastTrackY: point.y,
+      lastTrackX: null,
+      lastTrackY: null,
       puffAccumPx: 0,
     };
   }
@@ -250,58 +262,76 @@ export class SnowballWorld {
 
     if (this.activeRoll && this.activeRoll.pointerId === point.pointerId) {
       const roll = this.activeRoll;
-      const currentRadiusNorm = roll.ball ? roll.ball.radiusNorm : MIN_RADIUS_NORM;
-      const currentRadiusPx = radiusNormToPx(currentRadiusNorm, bounds);
-      const clamped = clampToSnowfieldNorm(point.x, point.y, currentRadiusPx, bounds);
+      // Measure distance strictly from the pointer position clamped to fixed snowfield bounds
+      // (independent of ball radius), preventing phantom distance near edges.
+      const ptr = clampPointerToSnowfield(point.x, point.y, bounds);
 
-      if (roll.lastX === null || roll.lastY === null) {
+      if (roll.lastPtrX === null || roll.lastPtrY === null) {
         // Re-anchor cleanly after viewport resize without adding phantom distance
-        roll.lastX = clamped.clampedX;
-        roll.lastY = clamped.clampedY;
-        roll.lastTrackX = clamped.clampedX;
-        roll.lastTrackY = clamped.clampedY;
+        roll.lastPtrX = ptr.x;
+        roll.lastPtrY = ptr.y;
+        const anchorRadiusPx = radiusNormToPx(
+          roll.ball ? roll.ball.radiusNorm : MIN_RADIUS_NORM,
+          bounds,
+        );
+        const anchorPos = clampToSnowfieldNorm(ptr.x, ptr.y, anchorRadiusPx, bounds);
+        roll.lastTrackX = anchorPos.clampedX;
+        roll.lastTrackY = anchorPos.clampedY;
         return;
       }
 
-      const dx = clamped.clampedX - roll.lastX;
-      const dy = clamped.clampedY - roll.lastY;
+      const prevPtrX = roll.lastPtrX;
+      const prevPtrY = roll.lastPtrY;
+      const dx = ptr.x - prevPtrX;
+      const dy = ptr.y - prevPtrY;
       const deltaDist = Math.hypot(dx, dy);
 
       // Holding pointer still produces zero distance -> zero growth
-      if (deltaDist < 0.5) {
+      if (deltaDist <= 1e-6) {
         return;
       }
 
+      const prevTraveled = roll.traveledPx;
       roll.traveledPx += deltaDist;
-      roll.lastX = clamped.clampedX;
-      roll.lastY = clamped.clampedY;
+      roll.lastPtrX = ptr.x;
+      roll.lastPtrY = ptr.y;
+
+      const effectiveDeltaPx =
+        Math.max(0, roll.traveledPx - MIN_ROLL_ACTIVATION_PX) -
+        Math.max(0, prevTraveled - MIN_ROLL_ACTIVATION_PX);
 
       if (roll.ball === null && roll.traveledPx >= MIN_ROLL_ACTIVATION_PX) {
+        const initRadiusPx = radiusNormToPx(MIN_RADIUS_NORM, bounds);
+        const startPos = clampToSnowfieldNorm(prevPtrX, prevPtrY, initRadiusPx, bounds);
+        const initPos = clampToSnowfieldNorm(ptr.x, ptr.y, initRadiusPx, bounds);
         roll.ball = {
           id: this.nextBallId++,
-          nx: clamped.nx,
-          ny: clamped.ny,
+          nx: initPos.nx,
+          ny: initPos.ny,
           radiusNorm: MIN_RADIUS_NORM,
           rollAngle: 0,
         };
+        roll.lastTrackX = startPos.clampedX;
+        roll.lastTrackY = startPos.clampedY;
       }
 
       if (roll.ball) {
-        const growth = (deltaDist / bounds.minSide) * GROWTH_PER_NORM_DIST;
-        roll.ball.radiusNorm = Math.min(MAX_RADIUS_NORM, roll.ball.radiusNorm + growth);
+        if (effectiveDeltaPx > 0) {
+          const growth = (effectiveDeltaPx / bounds.minSide) * GROWTH_PER_NORM_DIST;
+          roll.ball.radiusNorm = Math.min(MAX_RADIUS_NORM, roll.ball.radiusNorm + growth);
+        }
+
         const updatedRadiusPx = radiusNormToPx(roll.ball.radiusNorm, bounds);
-        const updatedPos = clampToSnowfieldNorm(
-          clamped.clampedX,
-          clamped.clampedY,
-          updatedRadiusPx,
-          bounds,
-        );
+        const updatedPos = clampToSnowfieldNorm(ptr.x, ptr.y, updatedRadiusPx, bounds);
         roll.ball.nx = updatedPos.nx;
         roll.ball.ny = updatedPos.ny;
-        roll.ball.rollAngle += deltaDist / Math.max(10, updatedRadiusPx);
+        roll.ball.rollAngle += effectiveDeltaPx / Math.max(10, updatedRadiusPx);
 
         // Record compacted snow track segment behind the rolling ball
-        if (roll.lastTrackX !== null && roll.lastTrackY !== null) {
+        if (roll.lastTrackX === null || roll.lastTrackY === null) {
+          roll.lastTrackX = updatedPos.clampedX;
+          roll.lastTrackY = updatedPos.clampedY;
+        } else {
           const trackDist = Math.hypot(
             updatedPos.clampedX - roll.lastTrackX,
             updatedPos.clampedY - roll.lastTrackY,
@@ -330,7 +360,7 @@ export class SnowballWorld {
           this.puffs.push({
             nx: updatedPos.nx,
             ny: Math.min(1, updatedPos.ny + (updatedRadiusPx * 0.65) / bounds.height),
-            vx: -dirX * 18 + (Math.sin(roll.ball.rollAngle * 3.1) * 10),
+            vx: -dirX * 18 + Math.sin(roll.ball.rollAngle * 3.1) * 10,
             vy: -16 - Math.abs(Math.cos(roll.ball.rollAngle * 2.3)) * 12,
             radius: Math.max(2, updatedRadiusPx * 0.14),
             life: 0,
@@ -377,8 +407,8 @@ export class SnowballWorld {
   /** Prevents phantom roll distance or drag offset jumps when viewport resizes/rotates mid-gesture. */
   onViewportResize(): void {
     if (this.activeRoll) {
-      this.activeRoll.lastX = null;
-      this.activeRoll.lastY = null;
+      this.activeRoll.lastPtrX = null;
+      this.activeRoll.lastPtrY = null;
       this.activeRoll.lastTrackX = null;
       this.activeRoll.lastTrackY = null;
     }

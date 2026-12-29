@@ -170,3 +170,110 @@ test("viewport resize/rotation mid-roll prevents phantom growth and scene switch
   assert.equal(engine.outdoor.world.balls.length, 1);
   assert.equal(engine.outdoor.world.tracks.length, trackCount);
 });
+
+test("edge regression: 1px move at x=1 does not spawn ball and holding still at x=0 does not grow ball", () => {
+  const viewports = [
+    createViewport(1280, 720, 1),
+    createViewport(390, 844, 2),
+    createViewport(844, 390, 2),
+  ];
+
+  for (const vp of viewports) {
+    const world = new SnowballWorld();
+    const y = Math.round(vp.cssHeight * 0.76);
+
+    // 1. Press at x=1, move down 1px (< 8px threshold) -> must NOT spawn snowball
+    world.onPointerDown(pt(1, y, 1, "touch"), vp);
+    world.onPointerMove(pt(1, y + 1, 1, "touch"), vp);
+    assert.equal(world.rollingBall, null, `${vp.cssWidth}x${vp.cssHeight}: 1px move at edge must not spawn ball`);
+    world.onPointerUp(pt(1, y + 1, 1, "touch"), vp);
+    assert.equal(world.balls.length, 0);
+
+    // 2. Roll from x=100 to x=0, then send 5 repeated moves at x=0 -> radius must stay constant
+    world.onPointerDown(pt(100, y, 2, "mouse"), vp);
+    world.onPointerMove(pt(50, y, 2, "mouse"), vp);
+    world.onPointerMove(pt(0, y, 2, "mouse"), vp);
+    assert.ok(world.rollingBall !== null);
+    const radiusAtEdge = world.rollingBall!.radiusNorm;
+
+    for (let i = 0; i < 5; i += 1) {
+      world.onPointerMove(pt(0, y, 2, "mouse"), vp);
+      world.onPointerMove(pt(-10, y, 2, "mouse"), vp);
+    }
+    assert.equal(
+      world.rollingBall!.radiusNorm,
+      radiusAtEdge,
+      `${vp.cssWidth}x${vp.cssHeight}: holding still at edge must not grow ball`,
+    );
+    world.onPointerUp(pt(0, y, 2, "mouse"), vp);
+  }
+});
+
+test("path-length invariance: 1x100px equals 20x5px in middle, near edge, and after resize", () => {
+  const viewports = [
+    createViewport(1280, 720, 1),
+    createViewport(390, 844, 2),
+    createViewport(844, 390, 2),
+  ];
+
+  const runRoll = (
+    vp: ReturnType<typeof createViewport>,
+    startX: number,
+    startY: number,
+    dxTotal: number,
+    steps: number,
+  ): number => {
+    const world = new SnowballWorld();
+    world.onPointerDown(pt(startX, startY), vp);
+    for (let i = 1; i <= steps; i += 1) {
+      world.onPointerMove(pt(startX + (dxTotal * i) / steps, startY), vp);
+    }
+    world.onPointerUp(pt(startX + dxTotal, startY), vp);
+    assert.equal(world.balls.length, 1);
+    return world.balls[0]!.radiusNorm;
+  };
+
+  for (const vp of viewports) {
+    const yMid = Math.round(vp.cssHeight * 0.75);
+    const yEdge = vp.cssHeight - 2;
+
+    // Middle of snowfield: 1x100px vs 20x5px
+    const mid1 = runRoll(vp, 100, yMid, 100, 1);
+    const mid20 = runRoll(vp, 100, yMid, 100, 20);
+    assert.ok(
+      Math.abs(mid1 - mid20) < 1e-12,
+      `${vp.cssWidth}x${vp.cssHeight} middle: 1x100 (${mid1}) !== 20x5 (${mid20})`,
+    );
+
+    // Near bottom/left edge: x=1 -> x=101 at y=height-2
+    const edge1 = runRoll(vp, 1, yEdge, 100, 1);
+    const edge20 = runRoll(vp, 1, yEdge, 100, 20);
+    assert.ok(
+      Math.abs(edge1 - edge20) < 1e-12,
+      `${vp.cssWidth}x${vp.cssHeight} edge: 1x100 (${edge1}) !== 20x5 (${edge20})`,
+    );
+  }
+
+  // After resize mid-roll: continuing 1x100px vs 20x5px on resized viewport yields identical radius
+  const runAfterResize = (steps: number): number => {
+    const engine = new Engine(390, 844, 2);
+    engine.setScene("outdoor");
+    engine.handlePointerDown(pt(100, 680, 1, "touch"));
+    engine.handlePointerMove(pt(160, 680, 1, "touch"));
+    engine.resize(844, 390, 2);
+    // Re-anchor move on new viewport (zero phantom growth)
+    engine.handlePointerMove(pt(200, 300, 1, "touch"));
+    for (let i = 1; i <= steps; i += 1) {
+      engine.handlePointerMove(pt(200 + (100 * i) / steps, 300, 1, "touch"));
+    }
+    engine.handlePointerUp(pt(300, 300, 1, "touch"));
+    return engine.outdoor.world.balls[0]!.radiusNorm;
+  };
+
+  const afterResize1 = runAfterResize(1);
+  const afterResize20 = runAfterResize(20);
+  assert.ok(
+    Math.abs(afterResize1 - afterResize20) < 1e-12,
+    `after resize: 1x100 (${afterResize1}) !== 20x5 (${afterResize20})`,
+  );
+});
