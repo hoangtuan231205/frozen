@@ -14,7 +14,7 @@
 | `TASK-003` | Cảnh ngoài trời: gom tuyết thành quả cầu, dấu vết trên nền tuyết, kéo thả quả cầu tự tạo | `Done (có điều kiện)` | `TASK-001` | `docs/handoffs/TASK-003-DEV.md` |
 | `TASK-004` | Xếp 2 hoặc 3 quả cầu thành người tuyết, luật kích thước & sụp đổ kèm bụi tuyết | `Done (có điều kiện)` | `TASK-003` | `docs/handoffs/TASK-004-DEV.md` |
 | `TASK-005` | Khuôn vịt, phụ kiện, undo/xóa, giữ trạng thái khi chuyển cảnh | `Done (có điều kiện)` | `TASK-002`, `TASK-004` | `docs/handoffs/TASK-005-DEV.md` |
-| `TASK-006` | Hoàn thiện animation, tuyết theo lớp/gió, tối ưu hiệu năng & trải nghiệm chuột/touch | `Review` | `TASK-005` | `docs/handoffs/TASK-006-DEV.md` |
+| `TASK-006` | Hoàn thiện animation, tuyết theo lớp/gió, tối ưu hiệu năng & trải nghiệm chuột/touch | `Done (có điều kiện)` | `TASK-005` | `docs/handoffs/TASK-006-DEV.md` |
 
 ---
 
@@ -107,7 +107,7 @@
 ---
 
 ### TASK-006 — Hoàn thiện animation, tuyết theo lớp/gió, kiểm tra hiệu năng & trải nghiệm chuột/touch
-- **Trạng thái:** `Review` *(nhánh `feat/task-006-visual-polish-perf`, baseline `9da7734`, chờ Codex review & Project Owner phê duyệt)*
+- **Trạng thái:** `Done (có điều kiện)` *(Project Owner duyệt chức năng tại `57b849c` trên nhánh `feat/task-006-visual-polish-perf`; các giới hạn `NOT VERIFIED` còn lại được tổng hợp trong [README.md](./README.md) và [docs/handoffs/TASK-006-REVIEW.md](./docs/handoffs/TASK-006-REVIEW.md).)*
 - **Phạm vi file (`Locked Scope`):**
   - `src/scenes/snowfall.ts`, `src/scenes/snowfall.test.ts`, `src/scenes/indoor.ts`, `src/scenes/outdoor.ts`, `src/scenes/snowBall.ts`
   - `src/engine/scene.ts`, `src/engine/app.ts`, `src/main.ts`, `index.html`, `src/styles.css`, `package.json`
