@@ -484,7 +484,7 @@ export class SnowballWorld {
 
       if (target && target.kind === "ball") {
         const base = target.ball;
-        if (canStackOn(dragged.radiusNorm, base.radiusNorm)) {
+        if (target.alignment === "balanced" && canStackOn(dragged.radiusNorm, base.radiusNorm)) {
           this.removeLooseBall(dragged.id);
           this.removeLooseBall(base.id);
           this.snowmen.push({
@@ -503,7 +503,7 @@ export class SnowballWorld {
           return;
         }
 
-        // Invalid size (top > bottom) -> tumble dragged ball off with snow dust burst, keep base
+        // Invalid size (top > bottom) or off-center contact from above -> tumble dragged ball off with dust
         this.removeLooseBall(dragged.id);
         const side = draggedScreen.x >= target.topScreen.x ? 1 : -1;
         this.launchFallingBall(
@@ -546,7 +546,7 @@ export class SnowballWorld {
         }
 
         const below = snowman.tiers[snowman.tiers.length - 1]!;
-        if (canStackOn(dragged.radiusNorm, below.radiusNorm)) {
+        if (target.alignment === "balanced" && canStackOn(dragged.radiusNorm, below.radiusNorm)) {
           this.removeLooseBall(dragged.id);
           snowman.tiers.push(dragged);
           snowman.settleProgress = 0;
@@ -559,7 +559,7 @@ export class SnowballWorld {
           return;
         }
 
-        // Invalid 3rd tier (top > tier 2, e.g. 40 -> 25 -> 30) -> collapse stack with falling balls + dust
+        // Invalid 3rd tier (top > tier 2) OR off-center contact from above -> collapse stack + dust
         this.removeLooseBall(dragged.id);
         const smIdx = this.snowmen.indexOf(snowman);
         if (smIdx >= 0) {

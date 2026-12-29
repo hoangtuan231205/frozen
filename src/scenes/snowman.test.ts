@@ -214,3 +214,71 @@ test("reaching 24-ball cap blocks creating new snowballs instead of deleting the
   assert.equal(world.snowmen.length, 1);
   assert.equal(world.totalSnowballCount, MAX_SNOWBALLS);
 });
+
+test("off-center contact (+34px, -25px) on 40->25 collapses stack with dust and preserves all 3 balls", () => {
+  const viewports = [
+    createViewport(1280, 720, 1),
+    createViewport(915, 440, 3),
+  ];
+
+  for (const vp of viewports) {
+    const bounds = computeSnowfieldBounds(vp);
+    const world = new SnowballWorld();
+    const baseY = Math.round(vp.cssHeight * 0.8);
+    const baseX = Math.round(vp.cssWidth * 0.5);
+
+    addBall(world, vp, 1, baseX, baseY, 40);
+    addBall(world, vp, 2, baseX - 180, baseY, 25);
+    addBall(world, vp, 3, baseX + 180, baseY, 20);
+
+    // Assemble 40 -> 25
+    dragAndDrop(world, vp, baseX - 180, baseY, baseX, baseY - 54, 1);
+    assert.equal(world.snowmen.length, 1);
+    assert.equal(world.snowmen[0]!.tiers.length, 2);
+
+    // Drop ball 20 at (+34px, -25px) relative to tier 2 center (dist=42.2 < 45, dx=34 > 32.75)
+    const tiers2 = snowmanTiersToScreen(world.snowmen[0]!, bounds);
+    dragAndDrop(world, vp, baseX + 180, baseY, tiers2[1]!.x + 34, tiers2[1]!.y - 25, 2);
+
+    assert.equal(world.snowmen.length, 0, `${vp.cssWidth}x${vp.cssHeight}: off-center hit must collapse stack`);
+    assert.equal(world.fallingBalls.length, 2);
+    assert.ok(world.dust.length >= 16);
+    assert.equal(world.totalSnowballCount, 3);
+
+    // Advance until settled -> all 3 balls preserved as loose balls
+    for (let i = 0; i < 120; i += 1) {
+      world.update(0.05);
+    }
+    assert.equal(world.fallingBalls.length, 0);
+    assert.equal(world.balls.length, 3);
+    assert.equal(world.totalSnowballCount, 3);
+  }
+});
+
+test("dropping ball in empty space without contact does not break existing snowman", () => {
+  const vp = createViewport(1280, 720, 1);
+  const bounds = computeSnowfieldBounds(vp);
+  const world = new SnowballWorld();
+
+  addBall(world, vp, 1, 500, 620, 40);
+  addBall(world, vp, 2, 300, 620, 25);
+  addBall(world, vp, 3, 720, 620, 20);
+
+  // Assemble 40 -> 25
+  dragAndDrop(world, vp, 300, 620, 500, 560, 1);
+  assert.equal(world.snowmen.length, 1);
+  const tiers2 = snowmanTiersToScreen(world.snowmen[0]!, bounds);
+
+  // Drop ball 20 at (+52px, -25px): dist=57.7 >= 45 (no contact!) -> free drop, snowman stays intact
+  dragAndDrop(world, vp, 720, 620, tiers2[1]!.x + 52, tiers2[1]!.y - 25, 2);
+  assert.equal(world.snowmen.length, 1);
+  assert.equal(world.snowmen[0]!.tiers.length, 2);
+  assert.equal(world.totalSnowballCount, 3);
+
+  for (let i = 0; i < 120; i += 1) {
+    world.update(0.05);
+  }
+  assert.equal(world.snowmen.length, 1);
+  assert.equal(world.balls.length, 1);
+  assert.equal(world.totalSnowballCount, 3);
+});

@@ -50,9 +50,21 @@ export interface SnowDustParticle {
   maxLife: number;
 }
 
+export type StackAlignment = "balanced" | "off_center";
+
 export type StackTarget =
-  | { readonly kind: "ball"; readonly ball: Snowball; readonly topScreen: SnowballScreen }
-  | { readonly kind: "snowman"; readonly snowman: Snowman; readonly topScreen: SnowballScreen };
+  | {
+      readonly kind: "ball";
+      readonly ball: Snowball;
+      readonly topScreen: SnowballScreen;
+      readonly alignment: StackAlignment;
+    }
+  | {
+      readonly kind: "snowman";
+      readonly snowman: Snowman;
+      readonly topScreen: SnowballScreen;
+      readonly alignment: StackAlignment;
+    };
 
 /**
  * Size rule: upper tier must NOT be larger than the tier directly below it; equal is allowed.
@@ -105,6 +117,10 @@ export function snowmanTiersToScreen(
 
 /**
  * Finds the best candidate loose ball or snowman top tier underneath a dropped snowball.
+ * Distinguishes:
+ * - "balanced": within snap/balance threshold from above (eligible to stack if size valid)
+ * - "off_center": physically touching from above (dist < r_top + r_dragged, y < topY) but dx > maxBalancedDx (causes collapse)
+ * - null: dropped in empty space (no contact from above -> free rest/fall)
  */
 export function findStackTarget(
   dragged: Snowball,
@@ -113,43 +129,56 @@ export function findStackTarget(
   snowmen: readonly Snowman[],
   bounds: SnowfieldBounds,
 ): StackTarget | null {
-  let bestTarget: StackTarget | null = null;
-  let bestScore = Number.POSITIVE_INFINITY;
+  let bestBalanced: StackTarget | null = null;
+  let bestBalancedScore = Number.POSITIVE_INFINITY;
+  let bestOffCenter: StackTarget | null = null;
+  let bestOffCenterScore = Number.POSITIVE_INFINITY;
 
-  const evaluateCandidate = (topScreen: SnowballScreen, candidate: StackTarget): void => {
-    const maxDx = topScreen.radius * 0.95 + draggedScreen.radius * 0.45;
+  const evaluateCandidate = (
+    topScreen: SnowballScreen,
+    makeCandidate: (alignment: StackAlignment) => StackTarget,
+  ): void => {
+    const maxBalancedDx = topScreen.radius * 0.95 + draggedScreen.radius * 0.45;
     const dx = Math.abs(draggedScreen.x - topScreen.x);
-    if (dx > maxDx) return;
 
     const minY = topScreen.y - (topScreen.radius + draggedScreen.radius) * 1.45;
     const maxY = topScreen.y + topScreen.radius * 0.45;
-    if (draggedScreen.y < minY || draggedScreen.y > maxY) return;
 
-    const idealY = topScreen.y - (topScreen.radius + draggedScreen.radius) * STACK_OVERLAP_FACTOR;
-    const score = Math.hypot(draggedScreen.x - topScreen.x, draggedScreen.y - idealY);
-    if (score < bestScore) {
-      bestScore = score;
-      bestTarget = candidate;
+    if (dx <= maxBalancedDx && draggedScreen.y >= minY && draggedScreen.y <= maxY) {
+      const idealY = topScreen.y - (topScreen.radius + draggedScreen.radius) * STACK_OVERLAP_FACTOR;
+      const score = Math.hypot(draggedScreen.x - topScreen.x, draggedScreen.y - idealY);
+      if (score < bestBalancedScore) {
+        bestBalancedScore = score;
+        bestBalanced = makeCandidate("balanced");
+      }
+      return;
+    }
+
+    // Contact from above beyond balance threshold -> unstable off-center hit
+    const centerDist = Math.hypot(draggedScreen.x - topScreen.x, draggedScreen.y - topScreen.y);
+    if (draggedScreen.y < topScreen.y && centerDist < topScreen.radius + draggedScreen.radius) {
+      if (centerDist < bestOffCenterScore) {
+        bestOffCenterScore = centerDist;
+        bestOffCenter = makeCandidate("off_center");
+      }
     }
   };
 
   for (const ball of looseBalls) {
     if (ball.id === dragged.id) continue;
     const topScreen = snowballToScreen(ball, bounds);
-    evaluateCandidate(topScreen, { kind: "ball", ball, topScreen });
+    evaluateCandidate(topScreen, (alignment) => ({ kind: "ball", ball, topScreen, alignment }));
   }
 
   for (const snowman of snowmen) {
     const tiers = snowmanTiersToScreen(snowman, bounds);
     const top = tiers[tiers.length - 1];
     if (!top) continue;
-    evaluateCandidate(
-      { x: top.x, y: top.y, radius: top.radius },
-      { kind: "snowman", snowman, topScreen: { x: top.x, y: top.y, radius: top.radius } },
-    );
+    const topScreen: SnowballScreen = { x: top.x, y: top.y, radius: top.radius };
+    evaluateCandidate(topScreen, (alignment) => ({ kind: "snowman", snowman, topScreen, alignment }));
   }
 
-  return bestTarget;
+  return bestBalanced ?? bestOffCenter;
 }
 
 /**
