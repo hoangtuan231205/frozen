@@ -189,7 +189,13 @@ interface WorldSnapshot {
   readonly balls: Snowball[];
   readonly snowmen: Snowman[];
   readonly ducks: SnowDuck[];
+  readonly fallingBalls: FallingBall[];
   readonly tracks: SnowTrackSegment[];
+}
+
+interface ActiveToolAction {
+  readonly pointerId: number;
+  readonly tool: Exclude<OutdoorTool, "snow">;
 }
 
 interface ActiveRoll {
@@ -238,6 +244,7 @@ export class SnowballWorld {
   private dustSeed = 1;
   private activeRoll: ActiveRoll | null = null;
   private activeDrag: ActiveDrag | null = null;
+  private activeToolAction: ActiveToolAction | null = null;
 
   get tool(): OutdoorTool {
     return this._tool;
@@ -263,6 +270,7 @@ export class SnowballWorld {
     if (this.activeDrag) {
       this.onPointerCancel(this.activeDrag.pointerId);
     }
+    this.activeToolAction = null;
     this._tool = tool;
   }
 
@@ -282,6 +290,10 @@ export class SnowballWorld {
         settleProgress: 1,
       })),
       ducks: this.ducks.map((d) => ({ ...d, moldProgress: 1 })),
+      fallingBalls: this.fallingBalls.map((f) => ({
+        ...f,
+        ball: { ...f.ball },
+      })),
       tracks: this.tracks.map((t) => ({ ...t })),
     };
   }
@@ -293,14 +305,14 @@ export class SnowballWorld {
     }
   }
 
-  /** Restores the last completed action without duplicating or losing any snowballs. */
+  /** Restores the last completed action (including any in-flight fallingBalls) without duplicating or losing snowballs. */
   undo(): boolean {
     const prev = this.undoStack.pop();
     if (!prev) return false;
 
     this.activeRoll = null;
     this.activeDrag = null;
-    this.fallingBalls.length = 0;
+    this.activeToolAction = null;
     this.puffs.length = 0;
 
     this.balls.length = 0;
@@ -311,6 +323,9 @@ export class SnowballWorld {
 
     this.ducks.length = 0;
     this.ducks.push(...prev.ducks);
+
+    this.fallingBalls.length = 0;
+    this.fallingBalls.push(...prev.fallingBalls);
 
     this.tracks.length = 0;
     this.tracks.push(...prev.tracks);
@@ -381,74 +396,18 @@ export class SnowballWorld {
   }
 
   onPointerDown(point: PointerPoint, viewport: Viewport): void {
-    if (this.activeRoll !== null || this.activeDrag !== null) {
+    if (this.activeRoll !== null || this.activeDrag !== null || this.activeToolAction !== null) {
       return;
     }
 
     const bounds = computeSnowfieldBounds(viewport);
 
-    // Non-snow tools strictly do NOT roll or drag snowballs
-    if (this._tool === "duck") {
-      if (!isPointInSnowfield(point.x, point.y, bounds) || this.ducks.length >= MAX_SNOW_DUCKS) {
-        return;
-      }
-      this.pushSnapshot(this.captureSnapshot());
-      const ptr = clampPointerToSnowfield(point.x, point.y, bounds);
-      this.ducks.push({
-        id: this.nextDuckId++,
-        nx: ptr.x / bounds.width,
-        ny: (ptr.y - bounds.topY) / bounds.height,
-        scaleNorm: DUCK_SCALE_NORM,
-        moldProgress: 0,
-      });
-      this.emitDust(ptr.x, ptr.y, bounds, 10);
-      return;
-    }
-
-    if (this._tool === "accessory") {
-      const snowman = hitTestSnowman(point.x, point.y, this.snowmen, bounds, point.pointerType);
-      if (!snowman || snowman.accessories[this._selectedAccessory]) {
-        return;
-      }
-      this.pushSnapshot(this.captureSnapshot());
-      snowman.accessories[this._selectedAccessory] = true;
-      const tiers = snowmanTiersToScreen(snowman, bounds);
-      const top = tiers[tiers.length - 1];
-      if (top) {
-        this.emitDust(top.x, top.y, bounds, 6);
-      }
-      return;
-    }
-
-    if (this._tool === "erase") {
-      const snowman = hitTestSnowman(point.x, point.y, this.snowmen, bounds, point.pointerType);
-      if (snowman) {
-        this.pushSnapshot(this.captureSnapshot());
-        const idx = this.snowmen.indexOf(snowman);
-        if (idx >= 0) this.snowmen.splice(idx, 1);
-        const tiers = snowmanTiersToScreen(snowman, bounds);
-        const base = tiers[0];
-        if (base) this.emitDust(base.x, base.y, bounds, 14);
-        return;
-      }
-
-      const duck = this.hitTestDuck(point.x, point.y, bounds, point.pointerType);
-      if (duck) {
-        this.pushSnapshot(this.captureSnapshot());
-        const idx = this.ducks.indexOf(duck);
-        if (idx >= 0) this.ducks.splice(idx, 1);
-        const screen = duckToScreen(duck, bounds);
-        this.emitDust(screen.x, screen.y, bounds, 10);
-        return;
-      }
-
-      const ball = this.hitTestBall(point.x, point.y, bounds, point.pointerType);
-      if (ball) {
-        this.pushSnapshot(this.captureSnapshot());
-        this.removeLooseBall(ball.id);
-        const screen = snowballToScreen(ball, bounds);
-        this.emitDust(screen.x, screen.y, bounds, 10);
-      }
+    // Non-snow tools defer committing until valid pointerup (pointercancel aborts cleanly)
+    if (this._tool !== "snow") {
+      this.activeToolAction = {
+        pointerId: point.pointerId,
+        tool: this._tool,
+      };
       return;
     }
 
@@ -672,6 +631,75 @@ export class SnowballWorld {
   onPointerUp(point: PointerPoint, viewport: Viewport): void {
     const bounds = computeSnowfieldBounds(viewport);
 
+    if (this.activeToolAction && this.activeToolAction.pointerId === point.pointerId) {
+      const action = this.activeToolAction;
+      this.activeToolAction = null;
+
+      if (action.tool === "duck") {
+        if (!isPointInSnowfield(point.x, point.y, bounds) || this.ducks.length >= MAX_SNOW_DUCKS) {
+          return;
+        }
+        this.pushSnapshot(this.captureSnapshot());
+        const ptr = clampPointerToSnowfield(point.x, point.y, bounds);
+        this.ducks.push({
+          id: this.nextDuckId++,
+          nx: ptr.x / bounds.width,
+          ny: (ptr.y - bounds.topY) / bounds.height,
+          scaleNorm: DUCK_SCALE_NORM,
+          moldProgress: 0,
+        });
+        this.emitDust(ptr.x, ptr.y, bounds, 10);
+        return;
+      }
+
+      if (action.tool === "accessory") {
+        const snowman = hitTestSnowman(point.x, point.y, this.snowmen, bounds, point.pointerType);
+        if (!snowman || snowman.accessories[this._selectedAccessory]) {
+          return;
+        }
+        this.pushSnapshot(this.captureSnapshot());
+        snowman.accessories[this._selectedAccessory] = true;
+        const tiers = snowmanTiersToScreen(snowman, bounds);
+        const top = tiers[tiers.length - 1];
+        if (top) {
+          this.emitDust(top.x, top.y, bounds, 6);
+        }
+        return;
+      }
+
+      if (action.tool === "erase") {
+        const snowman = hitTestSnowman(point.x, point.y, this.snowmen, bounds, point.pointerType);
+        if (snowman) {
+          this.pushSnapshot(this.captureSnapshot());
+          const idx = this.snowmen.indexOf(snowman);
+          if (idx >= 0) this.snowmen.splice(idx, 1);
+          const tiers = snowmanTiersToScreen(snowman, bounds);
+          const base = tiers[0];
+          if (base) this.emitDust(base.x, base.y, bounds, 14);
+          return;
+        }
+
+        const duck = this.hitTestDuck(point.x, point.y, bounds, point.pointerType);
+        if (duck) {
+          this.pushSnapshot(this.captureSnapshot());
+          const idx = this.ducks.indexOf(duck);
+          if (idx >= 0) this.ducks.splice(idx, 1);
+          const screen = duckToScreen(duck, bounds);
+          this.emitDust(screen.x, screen.y, bounds, 10);
+          return;
+        }
+
+        const ball = this.hitTestBall(point.x, point.y, bounds, point.pointerType);
+        if (ball) {
+          this.pushSnapshot(this.captureSnapshot());
+          this.removeLooseBall(ball.id);
+          const screen = snowballToScreen(ball, bounds);
+          this.emitDust(screen.x, screen.y, bounds, 10);
+        }
+      }
+      return;
+    }
+
     if (this.activeDrag && this.activeDrag.pointerId === point.pointerId) {
       const drag = this.activeDrag;
       this.activeDrag = null;
@@ -842,6 +870,11 @@ export class SnowballWorld {
   }
 
   onPointerCancel(pointerId: number): void {
+    if (this.activeToolAction && this.activeToolAction.pointerId === pointerId) {
+      this.activeToolAction = null;
+      return;
+    }
+
     if (this.activeDrag && this.activeDrag.pointerId === pointerId) {
       const ball = this.balls.find((b) => b.id === this.activeDrag!.ballId);
       if (ball) {
@@ -853,6 +886,9 @@ export class SnowballWorld {
     }
 
     if (this.activeRoll && this.activeRoll.pointerId === pointerId) {
+      // Roll back tracks carved during the cancelled roll; do not push Undo history
+      this.tracks.length = 0;
+      this.tracks.push(...this.activeRoll.preSnapshot.tracks);
       this.activeRoll = null;
     }
   }

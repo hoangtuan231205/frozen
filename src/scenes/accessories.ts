@@ -2,7 +2,7 @@ import type { SnowfieldBounds } from "./snowBall.ts";
 
 export type OutdoorTool = "snow" | "duck" | "accessory" | "erase";
 
-export type AccessoryKind = "eyes" | "carrot" | "buttons" | "scarf" | "hat";
+export type AccessoryKind = "eyes" | "carrot" | "buttons" | "scarf" | "hat" | "arms";
 
 export interface SnowmanAccessories {
   eyes: boolean;
@@ -10,6 +10,7 @@ export interface SnowmanAccessories {
   buttons: boolean;
   scarf: boolean;
   hat: boolean;
+  arms: boolean;
 }
 
 export interface SnowDuck {
@@ -43,7 +44,8 @@ export function isAccessoryKind(value: string): value is AccessoryKind {
     value === "carrot" ||
     value === "buttons" ||
     value === "scarf" ||
-    value === "hat"
+    value === "hat" ||
+    value === "arms"
   );
 }
 
@@ -54,6 +56,7 @@ export function createEmptyAccessories(): SnowmanAccessories {
     buttons: false,
     scarf: false,
     hat: false,
+    arms: false,
   };
 }
 
@@ -64,6 +67,7 @@ export function cloneAccessories(src: SnowmanAccessories): SnowmanAccessories {
     buttons: src.buttons,
     scarf: src.scarf,
     hat: src.hat,
+    arms: src.arms,
   };
 }
 

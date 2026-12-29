@@ -94,8 +94,8 @@ test("decorating snowman with all 5 accessories works, never rolls snow, and sur
   world.onPointerUp(pt(1080, 620, 2), vp);
   assert.equal(world.balls.length, 0);
 
-  // Attach all 5 accessories
-  const kinds: AccessoryKind[] = ["eyes", "carrot", "buttons", "scarf", "hat"];
+  // Attach all 6 accessories (including twig arms)
+  const kinds: AccessoryKind[] = ["eyes", "carrot", "buttons", "scarf", "hat", "arms"];
   for (let i = 0; i < kinds.length; i += 1) {
     engine.setOutdoorAccessory(kinds[i]!);
     world.onPointerDown(pt(head.x, head.y, 10 + i, "touch"), vp);
@@ -103,7 +103,7 @@ test("decorating snowman with all 5 accessories works, never rolls snow, and sur
     assert.equal(world.snowmen[0]!.accessories[kinds[i]!], true);
   }
 
-  // Rotate to portrait & switch scenes -> snowman + all 5 accessories stay intact
+  // Rotate to portrait & switch scenes -> snowman + all 6 accessories stay intact
   engine.resize(390, 844, 2);
   engine.setScene("indoor");
   engine.update(0.05);
@@ -116,6 +116,7 @@ test("decorating snowman with all 5 accessories works, never rolls snow, and sur
     buttons: true,
     scarf: true,
     hat: true,
+    arms: true,
   });
 });
 
@@ -203,4 +204,116 @@ test("Undo during an active collapse restores intact snowman without duplicating
   assert.equal(world.snowmen[0]!.tiers.length, 2);
   assert.equal(world.balls.length, 1);
   assert.equal(world.totalSnowballCount, 3);
+});
+
+test("Undo interleaved duck stamp during collapse preserves fallingBalls both before and after landing", () => {
+  const vp = createViewport(1280, 720, 1);
+  const bounds = computeSnowfieldBounds(vp);
+
+  const setupMidCollapseWithDuck = (): SnowballWorld => {
+    const world = new SnowballWorld();
+    addBall(world, vp, 1, 500, 620, 36);
+    addBall(world, vp, 2, 300, 620, 25);
+    addBall(world, vp, 3, 700, 620, 30);
+
+    // Stack 36 -> 25
+    world.onPointerDown(pt(300, 620, 1), vp);
+    world.onPointerMove(pt(500, 560, 1), vp);
+    world.onPointerUp(pt(500, 560, 1), vp);
+
+    // Collapse with 30 on 25
+    const t2 = snowmanTiersToScreen(world.snowmen[0]!, bounds);
+    world.onPointerDown(pt(700, 620, 2), vp);
+    world.onPointerMove(pt(t2[1]!.x, t2[1]!.y - 40, 2), vp);
+    world.onPointerUp(pt(t2[1]!.x, t2[1]!.y - 40, 2), vp);
+    world.update(0.05);
+    assert.equal(world.fallingBalls.length, 2);
+
+    // Interleaved action: switch to duck and stamp 1 duck while balls are still falling
+    world.setTool("duck");
+    world.onPointerDown(pt(240, 640, 3), vp);
+    world.onPointerUp(pt(240, 640, 3), vp);
+    assert.equal(world.ducks.length, 1);
+    return world;
+  };
+
+  // Case A: Undo BEFORE falling balls land
+  const worldBefore = setupMidCollapseWithDuck();
+  assert.equal(worldBefore.undo(), true);
+  assert.equal(worldBefore.ducks.length, 0);
+  assert.equal(worldBefore.fallingBalls.length, 2);
+  assert.equal(worldBefore.totalSnowballCount, 3);
+  for (let i = 0; i < 120; i += 1) worldBefore.update(0.05);
+  assert.equal(worldBefore.fallingBalls.length, 0);
+  assert.equal(worldBefore.balls.length, 3);
+  assert.equal(new Set(worldBefore.balls.map((b) => b.id)).size, 3);
+
+  // Undo second time -> restores 36->25 snowman + loose 30
+  assert.equal(worldBefore.undo(), true);
+  assert.equal(worldBefore.snowmen.length, 1);
+  assert.equal(worldBefore.balls.length, 1);
+  assert.equal(worldBefore.totalSnowballCount, 3);
+
+  // Case B: Undo AFTER falling balls have already landed
+  const worldAfter = setupMidCollapseWithDuck();
+  for (let i = 0; i < 120; i += 1) worldAfter.update(0.05);
+  assert.equal(worldAfter.fallingBalls.length, 0);
+  assert.equal(worldAfter.balls.length, 3);
+  assert.equal(worldAfter.ducks.length, 1);
+
+  assert.equal(worldAfter.undo(), true);
+  assert.equal(worldAfter.ducks.length, 0);
+  assert.equal(worldAfter.totalSnowballCount, 3);
+  for (let i = 0; i < 120; i += 1) worldAfter.update(0.05);
+  assert.equal(worldAfter.fallingBalls.length, 0);
+  assert.equal(worldAfter.balls.length, 3);
+  assert.equal(new Set(worldAfter.balls.map((b) => b.id)).size, 3);
+});
+
+test("pointercancel rolls back tracks on cancelled roll and leaves no mutations or Undo history for duck/accessory/erase", () => {
+  const vp = createViewport(390, 844, 2);
+  const bounds = computeSnowfieldBounds(vp);
+  const world = new SnowballWorld();
+
+  // 1. Cancelled roll on empty snow -> 0 balls, 0 tracks, 0 undoDepth
+  world.onPointerDown(pt(80, 680, 1, "touch"), vp);
+  world.onPointerMove(pt(240, 680, 1, "touch"), vp);
+  assert.ok(world.tracks.length > 0);
+  world.onPointerCancel(1);
+  assert.equal(world.balls.length, 0);
+  assert.equal(world.tracks.length, 0);
+  assert.equal(world.undoDepth, 0);
+  assert.equal(world.undo(), false);
+
+  // Set up a snowman for accessory & erase cancel checks
+  addBall(world, vp, 1, 200, 720, 32);
+  addBall(world, vp, 2, 100, 720, 22);
+  world.onPointerDown(pt(100, 720, 2, "touch"), vp);
+  world.onPointerMove(pt(200, 675, 2, "touch"), vp);
+  world.onPointerUp(pt(200, 675, 2, "touch"), vp);
+  assert.equal(world.snowmen.length, 1);
+  const depthBefore = world.undoDepth;
+  const head = snowmanTiersToScreen(world.snowmen[0]!, bounds)[1]!;
+
+  // 2. Cancelled duck stamp -> 0 ducks, undoDepth unchanged
+  world.setTool("duck");
+  world.onPointerDown(pt(120, 740, 3, "touch"), vp);
+  world.onPointerCancel(3);
+  assert.equal(world.ducks.length, 0);
+  assert.equal(world.undoDepth, depthBefore);
+
+  // 3. Cancelled accessory attach -> hat stays false, undoDepth unchanged
+  world.setTool("accessory");
+  world.setSelectedAccessory("hat");
+  world.onPointerDown(pt(head.x, head.y, 4, "touch"), vp);
+  world.onPointerCancel(4);
+  assert.equal(world.snowmen[0]!.accessories.hat, false);
+  assert.equal(world.undoDepth, depthBefore);
+
+  // 4. Cancelled erase -> snowman still intact, undoDepth unchanged
+  world.setTool("erase");
+  world.onPointerDown(pt(head.x, head.y, 5, "touch"), vp);
+  world.onPointerCancel(5);
+  assert.equal(world.snowmen.length, 1);
+  assert.equal(world.undoDepth, depthBefore);
 });

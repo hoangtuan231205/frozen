@@ -213,7 +213,7 @@ export class OutdoorScene implements Scene {
     settleBounce: number,
   ): void {
     const acc = snowman.accessories;
-    if (!acc.eyes && !acc.carrot && !acc.buttons && !acc.scarf && !acc.hat) {
+    if (!acc.eyes && !acc.carrot && !acc.buttons && !acc.scarf && !acc.hat && !acc.arms) {
       return;
     }
 
@@ -224,6 +224,33 @@ export class OutdoorScene implements Scene {
     const br = body.radius;
 
     ctx.save();
+
+    // Wooden twig arms anchored to left and right sides of the torso
+    if (acc.arms) {
+      ctx.strokeStyle = "#5c3d28";
+      ctx.lineWidth = Math.max(2.5, br * 0.11);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      for (const side of [-1, 1] as const) {
+        const sx = body.x + side * br * 0.84;
+        const sy = body.y - br * 0.08;
+        const ex = sx + side * br * 0.92;
+        const ey = sy - br * 0.42;
+
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        // Two small twig fingers near the tip
+        const midX = sx + (ex - sx) * 0.72;
+        const midY = sy + (ey - sy) * 0.72;
+        ctx.moveTo(midX, midY);
+        ctx.lineTo(midX + side * br * 0.24, midY - br * 0.28);
+        ctx.moveTo(midX, midY);
+        ctx.lineTo(midX + side * br * 0.3, midY + br * 0.08);
+        ctx.stroke();
+      }
+    }
 
     // Scarf around neck seam between head and body
     if (acc.scarf) {
