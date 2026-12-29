@@ -1,5 +1,37 @@
 # Báo cáo Developer — TASK-004 (Xếp người tuyết 2–3 tầng, luật kích thước & sụp đổ bụi tuyết)
 
+## Vòng 2 — Sửa lỗi thả lệch tâm vẫn tiếp xúc từ phía trên (Chờ Codex Review)
+
+- **Chế độ:** `DEV_REVIEW` | **Trạng thái:** `Review` *(giữ nguyên `Review`, chờ Codex review & Project Owner phê duyệt)*
+- **Thời gian:** `2026-12-29 14:12` | **Nhánh:** `feat/task-004-snowman-stacking`
+- **Tham chiếu Review vòng 1:** [TASK-004-REVIEW.md](./TASK-004-REVIEW.md)
+- **BASE SHA (vòng 1 bị FAIL):** `62b21003c3a2a38d88ee90c1c7ca6f8f499048b8` (`62b2100`) *(baseline toàn task: `4e08f4c21b904a4c939c152bf0e78072e80274e1`)*
+- **HEAD SHA (vòng 2 — code + regression test):** `40bb3bb0742a49e9de0b84babdf4a6bf3fb9f506` (`40bb3bb`)
+- **Diff kiểm tra:** `git diff 62b2100..40bb3bb` (`src/scenes/snowman.ts`, `src/scenes/snowBall.ts`, `src/scenes/snowman.test.ts`; giữ nguyên tối đa 3 tầng, giới hạn 24 quả và mọi trường hợp đã PASS).
+
+### 1. Giải pháp phân biệt 3 trường hợp khi thả (`src/scenes/snowman.ts`, `src/scenes/snowBall.ts`)
+- Bổ sung `alignment: "balanced" | "off_center"` trên `StackTarget`:
+  1. **Tiếp xúc từ phía trên và cân bằng (`alignment: "balanced"`):** `dx <= maxBalancedDx` (`r_top * 0.95 + r_dragged * 0.45`) trong vùng thả trên đỉnh → ghép tầng nếu `canStackOn(top, below)` đúng, ngược lại làm sụp.
+  2. **Tiếp xúc từ phía trên nhưng lệch quá ngưỡng (`alignment: "off_center"`):** `draggedScreen.y < topScreen.y` và khoảng cách hai tâm `< r_top + r_dragged` (có tiếp xúc vật lý) nhưng `dx > maxBalancedDx` → làm sụp chồng tuyết, các quả trên rơi xuống bãi tuyết kèm bụi tuyết và bảo toàn đủ tất cả quả cầu (ưu tiên `balanced` nếu vừa chạm cân bằng một mục tiêu khác; giữ nguyên quy tắc từ chối tầng 4 không phá chồng 3 tầng đã hoàn thiện).
+  3. **Thả ở khoảng trống không tiếp xúc (`null`):** rơi/đặt tự do xuống bãi tuyết, không làm ảnh hưởng người tuyết khác.
+
+### 2. Bằng chứng kiểm thử vòng 2 (`PASS` / `FAIL` / `NOT VERIFIED`)
+
+| Hạng mục | Kết quả | Bằng chứng thực tế |
+|---|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | **PASS** | 0 lỗi, exit code 0. |
+| `npm test` (`app`, `hudButton`, `indoorFog`, `snowBall`, `snowman`) | **PASS** | **30/30 pass**, 0 fail (`501ms`), gồm 2 regression test mới: `40→25` thả quả `20` lệch `+34px, -25px` (sụp + bụi + bảo toàn 3 quả trên cả `1280×720` và `915×440`) và thả không tiếp xúc `+52px, -25px` (giữ nguyên chồng `40→25`). |
+| `npm run build` (`tsc --noEmit && vite build`) | **PASS** | Built trong `332ms` (`dist/assets/index-*.js` 30.59 kB / gzip 9.92 kB). |
+| **Desktop `1280×720` (chuột) — `40.1→24.9` thả `20` lệch `+34px, -25px`** | **PASS** | Edge headless CDP: `seamsBefore=1 → seamsAfter=0` (sụp đổ), `dustPeak=36`, `ballCountAfter=3` (bảo toàn đủ 3 quả). |
+| **Desktop `1280×720` (chuột) — `40.1→24.9` thả `20` không tiếp xúc `+52px, -25px`** | **PASS** | Edge headless CDP: `seamsBefore=1 → seamsAfter=1` (giữ nguyên chồng `40→25`), `ballCountAfter=3`. |
+| **Mobile `915×440` (DPR 3, touch) — `40.1→24.9` thả `20` lệch `+34px, -25px`** | **PASS** | Edge headless CDP: `seamsBefore=1 → seamsAfter=0` (sụp đổ), `dustPeak=30`, `ballCountAfter=3`. |
+| **Mobile `915×440` (DPR 3, touch) — `40.1→24.9` thả `20` không tiếp xúc `+52px, -25px`** | **PASS** | Edge headless CDP: `seamsBefore=1 → seamsAfter=1` (giữ nguyên chồng `40→25`), `ballCountAfter=3`, `consoleErrors=[]`, `exceptions=[]`. |
+| Thiết bị cảm ứng vật lý iOS / Android thật | **NOT VERIFIED** | Chưa có thiết bị thật kết nối trong môi trường; mới kiểm thử trên Edge headless CDP. |
+
+---
+
+## Lịch sử Vòng 1 — TASK-004
+
 - **Chế độ:** `DEV_REVIEW` | **Vòng review hiện tại:** `Vòng 1`
 - **Thời gian:** `2026-12-29 13:28` | **Trạng thái bàn giao:** `Review` *(dừng chỉnh sửa code, chờ Codex review & Project Owner phê duyệt)*
 - **Git Branch & Revision được review:**
