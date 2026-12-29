@@ -10,6 +10,8 @@ import {
 
 const canvasEl = document.getElementById("world-canvas");
 const sceneButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".scene-btn"));
+const indoorHudEl = document.getElementById("indoor-hud");
+const breathBtnEl = document.getElementById("breath-btn");
 const bootErrorEl = document.getElementById("boot-error");
 
 let engine: Engine | null = null;
@@ -53,6 +55,9 @@ function syncHud(activeScene: SceneId): void {
     const isActive = btn.dataset.scene === activeScene;
     btn.classList.toggle("is-active", isActive);
     btn.setAttribute("aria-pressed", String(isActive));
+  }
+  if (indoorHudEl) {
+    indoorHudEl.hidden = activeScene !== "indoor";
   }
 }
 
@@ -138,6 +143,30 @@ function bindEvents(canvas: HTMLCanvasElement): void {
     btn.addEventListener("click", (event: MouseEvent) => {
       const pointerEvt = event as MouseEvent & { pointerId?: number; pointerType?: string };
       controller.onClick({
+        pointerId: pointerEvt.pointerId,
+        pointerType: pointerEvt.pointerType,
+        detail: event.detail,
+      });
+    });
+  }
+
+  if (breathBtnEl instanceof HTMLButtonElement) {
+    const breathController = createHudButtonController(() => {
+      engine?.triggerIndoorBreath();
+    });
+
+    breathBtnEl.addEventListener("pointerdown", (event: PointerEvent) => {
+      breathController.onPointerDown(event);
+    });
+    breathBtnEl.addEventListener("pointercancel", (event: PointerEvent) => {
+      breathController.onPointerCancel(event);
+    });
+    breathBtnEl.addEventListener("pointerup", (event: PointerEvent) => {
+      breathController.onPointerUp(event, breathBtnEl.getBoundingClientRect());
+    });
+    breathBtnEl.addEventListener("click", (event: MouseEvent) => {
+      const pointerEvt = event as MouseEvent & { pointerId?: number; pointerType?: string };
+      breathController.onClick({
         pointerId: pointerEvt.pointerId,
         pointerType: pointerEvt.pointerType,
         detail: event.detail,

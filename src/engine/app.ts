@@ -88,6 +88,14 @@ export class Engine {
     return next;
   }
 
+  triggerIndoorBreath(): boolean {
+    if (this._activeScene !== "indoor") {
+      return false;
+    }
+    this.indoor.triggerBreath();
+    return true;
+  }
+
   /** Computes clamped delta time in seconds from a requestAnimationFrame timestamp. */
   advanceTimestamp(timestampMs: number): number {
     if (!Number.isFinite(timestampMs)) {

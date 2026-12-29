@@ -82,11 +82,64 @@ body {
 }
 
 @media (max-width: 600px), (pointer: coarse) {
-  .scene-btn {
+  .scene-btn,
+  .tool-btn {
     min-height: 40px;
     padding: 9px 18px;
     font-size: 14px;
   }
+}
+
+.tool-hud {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(18, 28, 48, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(8, 14, 28, 0.3);
+  touch-action: manipulation;
+}
+
+.tool-hud[hidden] {
+  display: none;
+}
+
+.tool-btn {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  min-height: 36px;
+  padding: 8px 18px;
+  background: rgba(232, 242, 255, 0.16);
+  color: #f4f9ff;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 160ms ease, transform 120ms ease;
+}
+
+.tool-btn:hover {
+  background: rgba(232, 242, 255, 0.28);
+}
+
+.tool-btn:active {
+  transform: scale(0.97);
+}
+
+.tool-btn:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
 }
 
 .boot-error {

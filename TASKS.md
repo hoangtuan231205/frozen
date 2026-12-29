@@ -9,8 +9,8 @@
 
 | Mã Task | Tên nhiệm vụ | Trạng thái | Phụ thuộc | Handoff DEV |
 |---|---|---|---|---|
-| `TASK-001` | Scaffold TypeScript + Vite + Canvas 2D, game loop, resize/DPR, Pointer Events, quản lý 2 scene & chuyển cảnh không reload *(đã chuyển đổi từ Rust/Wasm)* | `Review` | — | `docs/handoffs/TASK-001-DEV.md` |
-| `TASK-002` | Cảnh trong nhà: cửa kính 85–90%, tuyết ngoài trời, hà hơi tạo sương, vẽ xóa sương & mờ dần | `Todo` | `TASK-001` | `docs/handoffs/TASK-002-DEV.md` |
+| `TASK-001` | Scaffold TypeScript + Vite + Canvas 2D, game loop, resize/DPR, Pointer Events, quản lý 2 scene & chuyển cảnh không reload *(đã chuyển đổi từ Rust/Wasm)* | `Done (có điều kiện)` | — | `docs/handoffs/TASK-001-DEV.md` |
+| `TASK-002` | Cảnh trong nhà: cửa kính 85–90%, tuyết ngoài trời, hà hơi tạo sương, vẽ xóa sương & mờ dần | `Review` | `TASK-001` | `docs/handoffs/TASK-002-DEV.md` |
 | `TASK-003` | Cảnh ngoài trời: gom tuyết thành quả cầu, dấu vết trên nền tuyết, kéo thả quả cầu tự tạo | `Todo` | `TASK-001` | `docs/handoffs/TASK-003-DEV.md` |
 | `TASK-004` | Xếp 2 hoặc 3 quả cầu thành người tuyết, luật kích thước & sụp đổ kèm bụi tuyết | `Todo` | `TASK-003` | `docs/handoffs/TASK-004-DEV.md` |
 | `TASK-005` | Khuôn vịt, phụ kiện, undo/xóa, giữ trạng thái khi chuyển cảnh | `Todo` | `TASK-002`, `TASK-004` | `docs/handoffs/TASK-005-DEV.md` |
@@ -21,7 +21,7 @@
 ## Chi tiết từng Task
 
 ### TASK-001 — Scaffold TypeScript + Vite + Canvas 2D, game loop, resize/DPR, Pointer Events, quản lý 2 scene & chuyển cảnh không reload
-- **Trạng thái:** `Review` *(nhánh `feat/migrate-ts-vite`, đã chuyển đổi hoàn toàn từ Rust/Wasm sang TypeScript + Vite, chờ Project Owner phê duyệt / Codex review)*
+- **Trạng thái:** `Done (có điều kiện)` *(Project Owner chấp nhận tại `e9d5944` trên nhánh `feat/migrate-ts-vite`; giữ nguyên ghi nhận trong `docs/handoffs/TASK-001-REVIEW-R3.md`: `FAIL có điều kiện` ở fallback mô phỏng thiếu `pointerType` tại `src/hudButton.ts:106-112` khi gửi `MouseEvent('click', { detail: 1 })` độc lập không có `pointerdown` sau touch không sinh click, và `NOT VERIFIED` trên thiết bị cảm ứng vật lý iOS/Android thật / trình duyệt vốn thiếu `pointerType` trên `click`.)*
 - **Phạm vi file (`Locked Scope`):**
   - `.gitignore`, `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`
   - `index.html`, `src/styles.css`, `src/main.ts`
@@ -46,7 +46,7 @@
 ---
 
 ### TASK-002 — Cảnh trong nhà: cửa kính 85–90%, tuyết rơi ngoài trời, hà hơi tạo sương & vẽ xóa sương
-- **Trạng thái:** `Todo`
+- **Trạng thái:** `Review` *(nhánh `feat/task-002-indoor-window-fog`, baseline `e7cc1a7`, chờ Codex review & Project Owner phê duyệt)*
 - **Phạm vi file (`Locked Scope`):**
   - `src/scenes/indoor.ts`, `src/scenes/indoorFog.ts` *(nếu tách lưới/mask sương)*
   - `src/engine/app.ts`, `src/main.ts`, `index.html`, `src/styles.css` *(nút HUD hà hơi cho cảnh Indoor)*
