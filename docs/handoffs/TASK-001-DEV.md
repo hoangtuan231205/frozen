@@ -1,71 +1,80 @@
-# Báo cáo Developer — TASK-001 (Snowy Little World)
+# Báo cáo Developer — TASK-001 & Chuyển đổi Stack sang TypeScript + Vite + Canvas 2D
 
-- **Chế độ:** `DEV_REVIEW` / `SINGLE_AGENT` | **Vòng review hiện tại:** `Vòng 1`
-- **Thời gian:** `2026-12-28 21:55` | **Trạng thái bàn giao:** `Review` *(dừng chỉnh sửa code, chờ Project Owner phê duyệt hoặc Codex review)*
+- **Chế độ:** `DEV_REVIEW` | **Vòng review hiện tại:** `Vòng 1 (sau chuyển đổi stack)`
+- **Thời gian:** `2026-12-29 09:15` | **Trạng thái bàn giao:** `Review` *(dừng chỉnh sửa code, chờ Codex review & Project Owner phê duyệt)*
 - **Git Branch & Revision được review:**
-  - **Branch:** `feat/task-001-rust-wasm-scaffold`
-  - **BASE SHA (`main`):** `c445dc6563758e0a07a0b60f4d1d6d45cec4a6c5` (`c445dc6`)
-  - **HEAD SHA (code commit):** `db8b000ac8985abe0e4ce20d4478f18cfdb62a04` (`db8b000`)
-  - **Diff lệnh kiểm tra:** `git diff c445dc6..db8b000`
-- **Phạm vi (`Locked Scope`):**
-  - `.gitignore`, `AGENTS.md`, `TASKS.md`
-  - `Cargo.toml`, `Cargo.lock`
-  - `src/lib.rs`, `src/app.rs`, `src/scene.rs`, `src/scenes/mod.rs`, `src/scenes/indoor.rs`, `src/scenes/outdoor.rs`
-  - `web/index.html`, `web/styles.css`, `web/main.js`
-  - `docs/handoffs/TASK-001-DEV.md`
+  - **Branch:** `feat/migrate-ts-vite` *(tạo nối tiếp từ `feat/task-001-rust-wasm-scaffold`, không reset/xóa lịch sử Git)*
+  - **BASE SHA (trước chuyển đổi stack):** `b6bd77b183e46d79a86c6df967798bebc3bfabcb` (`b6bd77b`)
+  - **HEAD SHA (code + docs commit):** `f6928c0d5d8362adb33b7f6498a5ed23803c5552` (`f6928c0`)
+  - **Diff lệnh kiểm tra:** `git diff b6bd77b..f6928c0`
 
 ---
 
-## 1. Danh sách file thay đổi & Tóm tắt giải pháp
+## 1. Kiểm toán Baseline trước chuyển đổi (Audit)
 
-- `Cargo.toml`, `Cargo.lock` — Khởi tạo Rust crate `snowy-little-world` (`cdylib` + `rlib`) chỉ dùng đúng 2 dependency cần thiết: `wasm-bindgen = "0.2"` và `web-sys = "0.3"` (bật tối thiểu 3 feature: `CanvasGradient`, `CanvasRenderingContext2d`, `HtmlCanvasElement`). Không thêm framework hay dependency thừa.
-- `src/scene.rs` — Định nghĩa `SceneId` (`Indoor` / `Outdoor`) và `Viewport` (tính toán backing buffer theo `devicePixelRatio`, clamp an toàn `dpr` trong `[1.0, 3.0]` và kích thước tối thiểu `>= 1.0`).
-- `src/app.rs` — Cài đặt `Engine` thuần Rust (không phụ thuộc trực tiếp DOM để chạy unit test `cargo test`): quản lý game loop, `advance_timestamp()` với `MAX_DT_SEC = 0.05` (chống nhảy khung khi chuyển tab hoặc timestamp không đơn điệu), giữ đồng thời 2 instance `IndoorScene` và `OutdoorScene` (sẵn sàng bảo toàn state khi chuyển cảnh), và hiệu ứng cross-fade nhẹ `TRANSITION_DURATION_SEC = 0.25s`. Kèm 4 unit test.
-- `src/scenes/mod.rs`, `src/scenes/indoor.rs`, `src/scenes/outdoor.rs` — Placeholder tối giản nhưng phân biệt rõ hai cảnh full-screen bằng Canvas 2D:
-  - **Indoor:** Khung cửa kính lớn ~88% khung nhìn, nền trời hoàng hôn mùa đông qua kính và đường chân trời tuyết nhẹ.
-  - **Outdoor:** Bầu trời mùa đông, ánh trăng/nắng nhẹ và bãi tuyết trải rộng sẵn sàng cho `TASK-003`.
-- `src/lib.rs` — Export `SnowyApp` qua `#[wasm_bindgen]` (`new`, `resize`, `set_scene`, `toggle_scene`, `active_scene`, `frame`, `frame_count`), đồng bộ kích thước backing buffer canvas với `Viewport`.
-- `web/index.html`, `web/styles.css`, `web/main.js` — Giao diện full-screen `100vw x 100vh` (`overflow: hidden`, `touch-action: none`), HUD tối giản dạng pill nổi ở cạnh trên (`Trong nhà` / `Ngoài trời`, hỗ trợ click & phím `1`/`2`), không phải landing page. `main.js` giữ vai trò mỏng: nạp Wasm, gắn vòng lặp `requestAnimationFrame` có guard chống trùng lặp (`pagehide`/`pageshow`), lắng nghe `resize`, `orientationchange` và thay đổi `devicePixelRatio` (`matchMedia`), chuyển cảnh trực tiếp không reload trang.
-- `.gitignore`, `TASKS.md` — Bỏ qua `target/`, `web/pkg/`, `.playwright-mcp/`; cập nhật trạng thái `TASK-001` sang `Review`.
-
----
-
-## 2. Bằng chứng kiểm thử thực tế (`Test Evidence`)
-
-### 2.1. Unit Test Rust (`cargo test`)
-- **Toolchain:** `rustc 1.101.0` (`stable-x86_64-pc-windows-gnu`, target `wasm32-unknown-unknown`), `wasm-pack 0.15.2`.
-- **Lệnh chạy:**
-  ```powershell
-  $cleanPath = ($env:PATH -split ';' | Where-Object { $_ -and ($_ -notmatch 'msys64') }) -join ';'
-  $env:PATH = "$env:USERPROFILE\.cargo\bin;" + $cleanPath
-  cargo test
-  ```
-- **Kết quả:** **4 passed; 0 failed; 0 ignored** (0.00s):
-  - `app::tests::defaults_to_indoor_and_clamps_viewport` — `ok`
-  - `app::tests::clamps_delta_time_and_handles_tab_switch_spike` — `ok`
-  - `app::tests::resize_updates_backing_dimensions` — `ok`
-  - `app::tests::switches_between_two_scenes_without_resetting_inactive_scene` — `ok`
-
-### 2.2. Build WebAssembly (`wasm-pack`)
-- **Lệnh chạy:** `wasm-pack build --dev --target web --out-dir web/pkg`
-- **Kết quả:** **Thành công (exit code 0)** trong `34.60s`, tạo gói Wasm hợp lệ tại `web/pkg/` (`snowy_little_world.js`, `snowy_little_world_bg.wasm`, `snowy_little_world.d.ts`).
-
-### 2.3. Kiểm thử Runtime trên trình duyệt (Playwright + Static Server cục bộ)
-- **Môi trường:** Node static server phục vụ `web/` (MIME `application/wasm`) tại `http://127.0.0.1:4173`, kiểm thử thực tế bằng Chromium (Playwright MCP).
-- **Kết quả xác minh:**
-  - **Console:** `0 errors, 0 warnings` (sau khi bổ sung inline SVG favicon).
-  - **Khởi tạo Wasm & Full-screen Canvas (`1440x900`, `dpr=1`):** `#boot-error` ẩn (`hidden: true`), `canvas.clientWidth === 1440`, `canvas.clientHeight === 900`, `canvas.width === 1440`, `canvas.height === 900`.
-  - **Render phân biệt 2 cảnh & Chuyển cảnh không reload:**
-    - Ban đầu ở `indoor`: nút `Trong nhà` active, pixel góc `(37, 35, 43, 255)` (tường tối giản) và tâm `(39, 59, 95, 255)` (kính trời mùa đông).
-    - Click `Ngoài trời`: chuyển sang `outdoor`, biến đánh dấu phiên `window.__noReloadToken` giữ nguyên (`true` — xác nhận **không reload trang**), pixel tâm đổi sang `(111, 145, 184, 255)` (trời) và đáy `(239, 245, 252, 255)` (bãi tuyết).
-    - Click `Trong nhà`: quay lại `indoor` sạch sẽ, `window.__noReloadToken` vẫn nguyên vẹn (`true`).
-  - **Resize động:** Resize viewport `1440x900` → `800x600` → `canvas.clientWidth === 800`, `canvas.clientHeight === 600`, `canvas.width === 800`, `canvas.height === 600`, `tokenIntact: true`.
+- **Baseline Git:** Nhánh `feat/task-001-rust-wasm-scaffold`, commit `b6bd77b`, working tree sạch.
+- **Thành phần Rust/Wasm hiện hữu trước chuyển đổi:**
+  - Manifest & lockfile: `Cargo.toml`, `Cargo.lock` (`wasm-bindgen = "0.2"`, `web-sys = "0.3"`).
+  - Source Rust: `src/lib.rs`, `src/app.rs`, `src/scene.rs`, `src/scenes/mod.rs`, `src/scenes/indoor.rs`, `src/scenes/outdoor.rs`.
+  - Lớp web gọi Wasm: `web/main.js` (import `init, { SnowyApp } from "./pkg/snowy_little_world.js"`), `web/index.html`, `web/styles.css`, và output build `web/pkg/*`, `target/*`.
+- **Chức năng đang hoạt động tại baseline (cần bảo toàn 100%):**
+  1. Canvas 2D full-screen + HUD tối giản (`Trong nhà` / `Ngoài trời`), không phải landing page.
+  2. Game loop `requestAnimationFrame` với clamp `dt <= 0.05s`.
+  3. Resize động + HiDPI DPR scaling.
+  4. Quản lý đồng thời 2 scene (`IndoorScene`, `OutdoorScene`), chuyển cảnh mượt (`0.25s` fade veil) **không reload trang**.
 
 ---
 
-## 3. Lưu ý môi trường, Rủi ro & Đề xuất bước tiếp theo
+## 2. Danh sách file thay đổi & File Rust/Wasm đã loại bỏ
 
-1. **Lưu ý toolchain trên Windows:** Máy có `C:\msys64\ucrt64\bin` (UCRT) trên `PATH` gây xung đột với `x86_64-pc-windows-gnu` (MSVCRT) nếu không lọc `msys64` khỏi `PATH` khi chạy `cargo`/`wasm-pack`. Đã xác nhận chạy ổn định khi dùng linker `self-contained` của Rust (lọc `msys64` khỏi `PATH`).
-2. **Ảnh tham chiếu giao diện Snowy Little World:** Thư mục `docs/ảnh giao diện/` hiện vẫn chứa ảnh của dự án HTX cũ. Trước khi bắt đầu `TASK-002` (cửa kính trong nhà & bảng màu/ánh sáng), đề nghị Project Owner cung cấp ảnh tham chiếu của Snowy Little World.
-3. **Trạng thái Git:** Mọi thay đổi của `TASK-001` nằm trên nhánh cục bộ `feat/task-001-rust-wasm-scaffold` (chưa merge vào `main`, chưa push).
-4. **Dừng chờ duyệt:** Developer dừng tại đây chờ Project Owner phê duyệt hoặc Codex review trước khi chuyển sang `TASK-002`.
+### 2.1. File thêm mới / cập nhật (TypeScript + Vite + Canvas 2D)
+- `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts` — Cấu hình tối giản chỉ dùng `vite` (`^6.2.0`) và `typescript` (`^5.8.2`), `0` runtime dependencies, TypeScript `strict: true`.
+- `index.html`, `src/styles.css`, `src/main.ts` — Entry Vite full-screen (`100vw x 100dvh`), `overscroll-behavior: none`, `touch-action: none`, `viewport-fit=cover`, safe-area HUD cho iPhone/Android, vòng lặp `requestAnimationFrame` có guard (`pagehide`/`pageshow`), lắng nghe `resize`, `visualViewport.resize`, `orientationchange`, đổi DPR (`matchMedia`), và **Pointer Events thống nhất** (`pointerdown`, `pointermove`, `pointerup`, `pointercancel`, `lostpointercapture`, `setPointerCapture`) cho `mouse` / `touch` / `pen`.
+- `src/engine/scene.ts`, `src/engine/app.ts` — Chuyển đổi 1:1 `SceneId`, `Viewport` (clamp DPR hợp lý `[1, 2]`, phân biệt `portrait` / `landscape`), `Engine` thuần TypeScript (quản lý `dt` clamp `0.05s`, 2 scene đồng thời, cross-fade `0.25s`, theo dõi primary pointer và tự hủy pointer khi chuyển cảnh).
+- `src/engine/app.test.ts` — 5 unit test thuần bằng `node:test` (0 dependency ngoài).
+- `src/scenes/indoor.ts`, `src/scenes/outdoor.ts` — Chuyển đổi 1:1 đồ họa Canvas 2D của `IndoorScene` (~88% cửa kính, nền trời hoàng hôn mùa đông, chân trời tuyết, ánh kính nhẹ) và `OutdoorScene` (trời mùa đông, ánh trăng/nắng, đồi tuyết, bãi tuyết), bổ sung hook Pointer Events sẵn sàng cho `TASK-002` / `TASK-003`.
+- `.gitignore`, `AGENTS.md`, `TASKS.md`, `docs/ARCHITECTURE.md` — Cập nhật hoàn toàn theo stack TypeScript + Vite + Canvas 2D, bỏ cấu hình bỏ qua của Rust/wasm-pack, thêm `dist/`.
+
+### 2.2. File Rust/Wasm đã loại bỏ *(chỉ xóa sau khi bản TS kiểm thử pass)*
+- `Cargo.toml`, `Cargo.lock`
+- `src/lib.rs`, `src/app.rs`, `src/scene.rs`, `src/scenes/mod.rs`, `src/scenes/indoor.rs`, `src/scenes/outdoor.rs`
+- `web/index.html`, `web/styles.css`, `web/main.js`, `web/pkg/*` (toàn bộ thư mục `web/`)
+- `target/*` (thư mục build Rust cục bộ, không đụng tới môi trường hệ thống)
+- **Xác minh sạch:** `Select-String` toàn bộ source & config với mẫu `wasm|cargo|SnowyApp|web/pkg` trả về **0 kết quả**. Không tồn tại implementation song song hay code chết.
+
+---
+
+## 3. Đối chiếu Trước / Sau & Bằng chứng kiểm thử thực tế (`Test Evidence`)
+
+### 3.1. Typecheck, Unit Test & Build *(chạy lại sau khi xóa sạch Rust/Wasm)*
+- `npm run typecheck` (`tsc --noEmit`) → **0 lỗi** (exit code 0).
+- `npm test` (`node --test src/engine/app.test.ts`) → **5/5 pass, 0 fail** (`189ms`):
+  - `defaults to indoor and clamps viewport and DPR` — `PASS`
+  - `switches between two scenes without resetting inactive scene` — `PASS`
+  - `clamps delta time and handles tab-switch spike` — `PASS`
+  - `resize updates backing dimensions and orientation` — `PASS`
+  - `handles unified Pointer Events (mouse/touch/pen) and cancels on scene switch` — `PASS`
+- `npm run build` (`tsc --noEmit && vite build`) → **Thành công trong `197ms`** (`dist/index.html` 1.26 kB, `dist/assets/*.css` 1.72 kB, `dist/assets/*.js` 9.54 kB / gzip 3.23 kB).
+
+### 3.2. Kiểm thử Runtime thực tế & Đối chiếu Trước/Sau (`vite preview` + Headless Chrome CDP)
+| Hạng mục kiểm tra | Trước (Rust/Wasm `db8b000`) | Sau (TypeScript + Vite `f6928c0`) | Kết quả |
+|---|---|---|---|
+| Console errors / uncaught exceptions | 0 errors, 0 warnings | `consoleErrors: []`, `exceptions: []` | Đạt |
+| Desktop `1440x900` (`dpr=1`) — Indoor | Góc `(37,35,43)`, tâm `(39,59,95)`, `1440x900` | Góc `(37,35,43)`, tâm `(40,60,96)`, `1440x900` | Tương đương |
+| Chuyển cảnh `Indoor ↔ Outdoor` không reload | `tokenIntact: true`, Outdoor đáy `(239,245,252)` | `tokenIntact: true`, Outdoor tâm `(111,145,184)`, đáy `(239,245,252)` | Tương đương |
+| Mobile dọc iPhone (`390x844`, `dpr=3`) | Chưa có clamp `MAX_DPR=2` / Pointer Events | `bufW=780, bufH=1688` (DPR clamp `3→2`), `hudFits: true`, `touchAction: "none"`, `touch` & `pen` `PointerEvent` sạch | Cải thiện đạt |
+| Mobile ngang (`844x390`, `dpr=2`) | Chưa kiểm thử xoay ngang | `bufW=1688, bufH=780`, `tokenIntact: true` | Đạt |
+
+---
+
+## 4. Giới hạn còn lại & Trạng thái trung thực các Task sau
+
+1. **Chưa triển khai tính năng `TASK-002` → `TASK-006` (đúng phạm vi, không báo PASS giả):**
+   - `TASK-002` (tuyết rơi ngoài kính, hà hơi tạo sương, vẽ xóa sương trong kính): `Todo`.
+   - `TASK-003` (gom tuyết tạo quả cầu, dấu vết, kéo thả): `Todo`.
+   - `TASK-004` (xếp người tuyết 2–3 tầng, sụp đổ bụi tuyết): `Todo`.
+   - `TASK-005` (khuôn vịt, phụ kiện, undo/xóa, giữ trạng thái đầy đủ): `Todo`.
+   - `TASK-006` (parallax tuyết/gió, tối ưu hiệu năng & polish chuột/touch): `Todo`.
+2. **Thiết bị thật iPhone/Android:** Đã kiểm thử bằng Chrome CDP device emulation (`390x844` DPR 3, `844x390` DPR 2, `PointerEvent` touch/pen); kiểm thử cảm ứng vật lý trên Safari iOS / Chrome Android thật vẫn cần xác minh thêm khi bước vào `TASK-002`/`TASK-006`.
+3. **Ảnh tham chiếu giao diện Snowy Little World:** Thư mục `docs/ảnh giao diện/` vẫn là ảnh dự án HTX cũ; cần ảnh tham chiếu thực tế của Snowy Little World trước khi làm `TASK-002`.
+4. **Dừng ở `Review`:** Không merge vào `main`, không push, dừng tại nhánh `feat/migrate-ts-vite` để Codex review.
