@@ -1,5 +1,60 @@
 # Báo cáo Developer — TASK-006 (Visual Polish, Tuyết đa lớp/Gió, HUD Icon & Hiệu năng)
 
+## Vòng 2 — Sửa giới hạn `MAX_DUST_PARTICLES=120` khi nảy & Commit toàn bộ bản sửa `TASK-006` (Chờ Codex Review)
+
+- **Chế độ:** `DEV_REVIEW` | **Trạng thái:** `Review` *(giữ nguyên `Review`, chưa tuyên bố release-ready)*
+- **Thời gian:** `2026-12-29 15:38` | **Nhánh:** `feat/task-006-visual-polish-perf`
+- **Tham chiếu Review:** [TASK-006-REVIEW.md](./TASK-006-REVIEW.md)
+- **BASE SHA toàn task:** `9da773431928b1c5fdd2e53455cdf8cb7cf5ed55` (`9da7734`)
+- **BASE SHA trước bản sửa này:** `dbf5d8a5be3da4d85dd35be2529d627aa0b86532` (`dbf5d8a`)
+- **HEAD SHA (commit code + test + HUD/visual + 4 ảnh mới):** `57b849cd062643a9aac04daa307bad5c8b2a083f` (`57b849c`)
+- **Diff kiểm tra:** `git diff dbf5d8a..57b849c` (10 file thuộc `TASK-006`: `index.html`, `src/styles.css`, `src/scenes/indoor.ts`, `src/scenes/outdoor.ts`, `src/scenes/snowBall.ts`, `src/scenes/snowBall.test.ts`, 4 PNG trong `docs/handoffs/TASK-006-media/`; không đụng tài liệu ngoài phạm vi).
+
+### 1. Thay đổi bổ sung xử lý phát hiện #3
+- `src/scenes/snowBall.ts`: Tách helper dùng chung `appendDust(particles)` ép chặt `this.dust.length <= MAX_DUST_PARTICLES` (`120`) và gọi ở cả `emitDust(...)` lẫn nhánh quả cầu nảy trong `update(dt)` (không còn đường `this.dust.push(...)` trực tiếp nào vượt giới hạn).
+- `src/scenes/snowBall.test.ts`: Bổ sung regression test `dust cap MAX_DUST_PARTICLES=120 holds during ball bounce combined with consecutive duck stamps` — mô phỏng đúng kịch bản `1280×720`, lăn `(500,510)→(650,510)`, kéo lên `(650,280)` thả rơi, gọi `update(1/60)` và dập vịt ở bước `10..22`, xác nhận `sawBounce === true` và `dust.length <= 120` ở mọi bước (`peakDust === 120`).
+- Giữ nguyên bản sửa HUD (`index.html`, `src/styles.css`), đồ họa (`src/scenes/indoor.ts`, `src/scenes/outdoor.ts`) và 4 ảnh đã `PASS` ở vòng trước.
+
+### 2. Bằng chứng kiểm thử (`PASS` / `NOT VERIFIED`)
+- `npm run typecheck` (`tsc --noEmit`): **PASS** (0 lỗi).
+- `npm test` (7 file test): **PASS** (**40/40 pass**, 0 fail, 0 bỏ qua, `677ms`).
+- `npm run build` (`tsc --noEmit && vite build`): **PASS** (Vite 6.4.6, 14 module, `296ms`, `dist/assets/index-DfmRN4yo.js` 45.11 kB / gzip 14.25 kB).
+- Thiết bị cảm ứng vật lý iOS / Android thật & đối chiếu ảnh concept gốc: **NOT VERIFIED**.
+
+---
+
+## Bổ sung sau c73599c — Review toàn bộ TASK-006
+
+**Trạng thái Review.** BASE SHA toàn task `9da773431928b1c5fdd2e53455cdf8cb7cf5ed55`. Mốc code trước chỉnh là `c73599cde536c327417216cebce59a28dbaffe1c`. HEAD SHA tại lúc kiểm thử là `dbf5d8a5be3da4d85dd35be2529d627aa0b86532` (thêm handoff). Phần bổ sung nằm trong working tree, chưa commit. Để review cả phần mới và cũ, chạy `git diff 9da7734 -- TASKS.md package.json index.html src docs/handoffs/TASK-006-DEV.md docs/handoffs/TASK-006-media`. Các thay đổi tài liệu ngoài task có sẵn trong workspace không thuộc bản bàn giao.
+
+### Phạm vi bổ sung
+
+- `index.html`, `src/styles.css` — đổi biểu tượng Hoàn tác sang mũi tên quay lại, giữ aria-label và thêm tooltip. Mobile dọc xếp icon trên nhãn. Mobile ngang đặt thanh chính bên trái, phụ kiện bên phải, tránh chân người tuyết và vịt ở giữa.
+- `src/scenes/outdoor.ts` — các đoạn rãnh có độ rộng biến thiên dùng chung đường tô Path2D theo từng lớp, tránh cộng dồn độ đậm ở điểm nối. Tái sử dụng đường khi rãnh và kích thước không đổi. Quầng trăng và đĩa trăng dùng gradient xuyên tâm.
+- `src/scenes/indoor.ts` — thêm vân gỗ theo chiều thanh và ánh hắt trên bệ. Làm mềm mép nét bằng bốn ô lân cận khi xuất texture sương. Giữ nguyên mask vật lý, tốc độ mờ, vùng kính và luật chơi.
+- Thay bốn PNG trong `docs/handoffs/TASK-006-media/`. Clip WebM bên dưới thuộc lần trước, không dùng để đánh giá HUD hiện tại.
+
+### Bằng chứng bản mới
+
+**PASS** npm run typecheck, npm test (39/39, 0 bỏ qua, 686 ms), npm run build (Vite 6.4.6, 14 module, 276 ms, index-uRao4QoM.js 45,08 kB, gzip 14,24 kB). Không thêm dependency.
+
+Đo trên Vite preview, Edge 159.0.4402.78 headless với `--disable-gpu`, chuột Playwright và touch CDP giả lập. Mỗi mẫu gồm 120 khoảng requestAnimationFrame sau khi bố cục ổn định, không ghi video. FPS trung bình bằng 120 chia thời gian mẫu tính bằng giây. Số đo phản ánh nhịp rAF ở các cảnh đã dựng, không đo độ trễ chạm hay tải cực đại.
+
+| Ảnh runtime mới | Viewport CSS, DPR | FPS TB | p50 ms | p95 ms | Max ms |
+|---|---|---:|---:|---:|---:|
+| [Trong nhà, hà hơi và vẽ](./TASK-006-media/indoor-desktop.png) | 1280×720, 1 | 59,5 | 16,7 | 16,7 | 33,3 |
+| [Ngoài trời, ba tầng và vịt](./TASK-006-media/outdoor-desktop.png) | 1280×720, 1 | 60,0 | 16,7 | 16,7 | 16,8 |
+| [Dọc, khuôn vịt](./TASK-006-media/outdoor-portrait.png) | 390×844, 2 | 60,0 | 16,7 | 16,8 | 16,8 |
+| [Ngang, mở phụ kiện](./TASK-006-media/outdoor-landscape-acc.png) | 844×390, 2 | 60,0 | 16,7 | 16,7 | 16,8 |
+
+**PASS HUD ngoài trời.** Dọc, hai thanh nằm trong x=8–382, chữ Hoàn tác hiện đầy đủ. Ngang, thanh chính x=10–109, phụ kiện x≈751–834. Hai hướng có cạnh nút ngắn nhất 44 CSS px, không tràn ngang, không có nhãn tràn nút. Đã thao tác lăn, xếp ba tầng, dập vịt, gắn sáu phụ kiện và chạm Hoàn tác. Ảnh DPR 2 lần lượt 780×1688 và 1688×780.
+
+**NOT VERIFIED** hiệu năng và cảm ứng trên điện thoại vật lý. Không suy ra FPS của iOS hay Android từ kết quả giả lập.
+
+---
+
+## Lịch sử bàn giao tại c73599c — số đo cũ, ảnh PNG đã được thay ở trên
+
 - **Chế độ:** `DEV_REVIEW` | **Vòng review hiện tại:** `Vòng 1`
 - **Thời gian:** `2026-12-29 15:10` | **Trạng thái bàn giao:** `Review` *(chưa tuyên bố release-ready; dừng chờ Codex review & Project Owner phê duyệt)*
 - **Git Branch & Revision được review:**
