@@ -1,13 +1,8 @@
-# Rust / Cargo build outputs
-/target/
-**/*.rs.bk
-
-# wasm-pack output
-/web/pkg/
-/pkg/
-
-# Node / OS / Editor / Test artifacts
+# Node / Vite build outputs
 node_modules/
+dist/
+
+# OS / Editor / Test artifacts
 .playwright-mcp/
 .DS_Store
 Thumbs.db
