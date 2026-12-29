@@ -1,10 +1,42 @@
 # Báo cáo Developer — TASK-002 (Cảnh trong nhà: cửa kính, tuyết rơi, hà hơi & vẽ xóa sương)
 
+## Vòng 2 — Sửa lỗi nét chéo khi resize/xoay màn hình giữa thao tác vẽ (Chờ Codex Review)
+
+- **Chế độ:** `DEV_REVIEW` | **Trạng thái:** `Review` *(giữ nguyên `Review`, chờ Codex review & Project Owner phê duyệt)*
+- **Thời gian:** `2026-12-29 10:38` | **Nhánh:** `feat/task-002-indoor-window-fog`
+- **Tham chiếu Review vòng 1:** [TASK-002-REVIEW.md](./TASK-002-REVIEW.md)
+- **BASE SHA (đã xác minh bằng `git rev-parse e7cc1a7`):** `e7cc1a7c72a2192172a960e56529a4266cdecc00` (`e7cc1a7`)
+- **HEAD vòng 1:** `c6be4c41bc7c920fc92a827716beaf4dcbd7ffe5` (`c6be4c4`)
+- **HEAD vòng 2 (commit sửa code + regression test):** `688b410c822c8c3fafa886adc86626b978fb5e96` (`688b410`)
+- **Diff kiểm tra:** `git diff c6be4c4..688b410` (hoặc toàn bộ `TASK-002`: `git diff e7cc1a7..688b410`)
+- **Cập nhật `Locked Scope`:** Đã cập nhật `TASKS.md` bổ sung `package.json` và `src/scenes/indoorFog.test.ts` vào `Locked Scope` của `TASK-002` theo phê duyệt của Project Owner (0 dependency mới). Không sửa HUD `TASK-001` (`src/hudButton.ts`, `src/hudButton.test.ts`).
+
+### 1. Giải pháp sửa lỗi nét chéo khi resize/xoay giữa nét
+- `src/scenes/indoor.ts`: Bổ sung `resetStrokeSegment()` đặt `lastDrawX = null; lastDrawY = null;` mà **giữ nguyên** `activePointerId` và toàn bộ dữ liệu sương/nét vẽ đã lưu trong `IndoorFogGrid` (tọa độ chuẩn hóa `[0,1]×[0,1]`).
+- `src/engine/app.ts`: Trong `Engine.resize(cssWidth, cssHeight, dpr)`, khi `cssWidth` hoặc `cssHeight` thay đổi thì gọi `this.indoor.resetStrokeSegment()`. Nhờ vậy, khi pointer vẫn đang giữ và gửi `pointermove` trên viewport mới, không tạo đoạn nối chéo từ tọa độ CSS cũ sang mới và người dùng tiếp tục vẽ bình thường.
+- `src/scenes/indoorFog.test.ts`: Bổ sung regression test cho cả 3 kịch bản chưa thả pointer (`desktop 1280×720 → 720×960`, `mobile 390×844 → 844×390`, `mobile 844×390 → 390×844`): xác minh không cắt sương ở điểm giữa đoạn chéo, giữ nguyên nét trước đó tại `(30%, 30%)`, và kéo tiếp tới `(60%, 60%)` vẫn vẽ bình thường.
+
+### 2. Bằng chứng kiểm thử vòng 2 (`PASS` / `FAIL` / `NOT VERIFIED`)
+
+| Hạng mục | Kết quả | Bằng chứng thực tế |
+|---|---|---|
+| `npm run typecheck` (`tsc --noEmit`) | **PASS** | 0 lỗi, exit code 0. |
+| `npm test` (`app.test.ts`, `hudButton.test.ts`, `indoorFog.test.ts`) | **PASS** | **17/17 pass**, 0 fail (`380ms`), gồm regression test mới cho desktop resize & mobile dọc↔ngang giữa nét. |
+| `npm run build` (`tsc --noEmit && vite build`) | **PASS** | Built trong `221ms` (`dist/assets/index-*.js` 17.38 kB / gzip 5.88 kB). |
+| Edge headless CDP — `1280×720 → 720×960` giữa nét (chuột) | **PASS** | Kênh đỏ trung bình 6×6 px tại giữa đoạn nối cũ–mới: `161 → 161` (không còn nét chéo; trước đây `162 → 37`), nét tại `(30%, 30%)` còn `45`, `0` console error. |
+| Edge headless CDP — `390×844 → 844×390` giữa nét (DPR 3, touch) | **PASS** | Kênh đỏ giữa đoạn: `165 → 165` (trước đây `167 → 42`), nét tại `(30%, 30%)` còn `35`, kéo tiếp tới `(45%, 45%)` xóa sương còn `39`, `0` console error. |
+| Edge headless CDP — `844×390 → 390×844` giữa nét (DPR 3, touch) | **PASS** | Kênh đỏ giữa đoạn: `156 → 156` (trước đây `157 → 36`), nét tại `(30%, 30%)` còn `35`, kéo tiếp tới `(45%, 45%)` xóa sương còn `40`, `0` console error. |
+| Thiết bị cảm ứng vật lý (iOS/Android thật, xoay bằng cảm biến) | **NOT VERIFIED** | Chưa có thiết bị thật kết nối trong môi trường; mới xác minh trên Edge headless CDP. |
+
+---
+
+## Lịch sử Vòng 1 — TASK-002
+
 - **Chế độ:** `DEV_REVIEW` | **Vòng review hiện tại:** `Vòng 1`
 - **Thời gian:** `2026-12-29 10:15` | **Trạng thái bàn giao:** `Review` *(dừng chỉnh sửa code, chờ Codex review & Project Owner phê duyệt)*
 - **Git Branch & Revision được review:**
   - **Branch:** `feat/task-002-indoor-window-fog`
-  - **BASE SHA:** `e7cc1a7c72b64d79a86c6df967798bebc3bfabcb` (`e7cc1a7`)
+  - **BASE SHA (đã đính chính theo `git rev-parse e7cc1a7`):** `e7cc1a7c72a2192172a960e56529a4266cdecc00` (`e7cc1a7`)
   - **HEAD SHA (code commit):** `c6be4c41bc7c920fc92a827716beaf4dcbd7ffe5` (`c6be4c4`)
   - **Diff kiểm tra:** `git diff e7cc1a7..c6be4c4`
 - **Phạm vi (`Locked Scope`):**
