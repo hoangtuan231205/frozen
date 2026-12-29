@@ -10,8 +10,8 @@
 | Mã Task | Tên nhiệm vụ | Trạng thái | Phụ thuộc | Handoff DEV |
 |---|---|---|---|---|
 | `TASK-001` | Scaffold TypeScript + Vite + Canvas 2D, game loop, resize/DPR, Pointer Events, quản lý 2 scene & chuyển cảnh không reload *(đã chuyển đổi từ Rust/Wasm)* | `Done (có điều kiện)` | — | `docs/handoffs/TASK-001-DEV.md` |
-| `TASK-002` | Cảnh trong nhà: cửa kính 85–90%, tuyết ngoài trời, hà hơi tạo sương, vẽ xóa sương & mờ dần | `Review` | `TASK-001` | `docs/handoffs/TASK-002-DEV.md` |
-| `TASK-003` | Cảnh ngoài trời: gom tuyết thành quả cầu, dấu vết trên nền tuyết, kéo thả quả cầu tự tạo | `Todo` | `TASK-001` | `docs/handoffs/TASK-003-DEV.md` |
+| `TASK-002` | Cảnh trong nhà: cửa kính 85–90%, tuyết ngoài trời, hà hơi tạo sương, vẽ xóa sương & mờ dần | `Done (có điều kiện)` | `TASK-001` | `docs/handoffs/TASK-002-DEV.md` |
+| `TASK-003` | Cảnh ngoài trời: gom tuyết thành quả cầu, dấu vết trên nền tuyết, kéo thả quả cầu tự tạo | `Review` | `TASK-001` | `docs/handoffs/TASK-003-DEV.md` |
 | `TASK-004` | Xếp 2 hoặc 3 quả cầu thành người tuyết, luật kích thước & sụp đổ kèm bụi tuyết | `Todo` | `TASK-003` | `docs/handoffs/TASK-004-DEV.md` |
 | `TASK-005` | Khuôn vịt, phụ kiện, undo/xóa, giữ trạng thái khi chuyển cảnh | `Todo` | `TASK-002`, `TASK-004` | `docs/handoffs/TASK-005-DEV.md` |
 | `TASK-006` | Hoàn thiện animation, tuyết theo lớp/gió, tối ưu hiệu năng & trải nghiệm chuột/touch | `Todo` | `TASK-005` | `docs/handoffs/TASK-006-DEV.md` |
@@ -46,7 +46,7 @@
 ---
 
 ### TASK-002 — Cảnh trong nhà: cửa kính 85–90%, tuyết rơi ngoài trời, hà hơi tạo sương & vẽ xóa sương
-- **Trạng thái:** `Review` *(nhánh `feat/task-002-indoor-window-fog`, baseline `e7cc1a7`, chờ Codex review & Project Owner phê duyệt)*
+- **Trạng thái:** `Done (có điều kiện)` *(Project Owner duyệt về chức năng tại `688b410` trên nhánh `feat/task-002-indoor-window-fog`; ghi nhận kiểm thử điện thoại thật iOS/Android và đối chiếu ảnh tham chiếu Snowy Little World còn `NOT VERIFIED`.)*
 - **Phạm vi file (`Locked Scope`):**
   - `src/scenes/indoor.ts`, `src/scenes/indoorFog.ts`, `src/scenes/indoorFog.test.ts`
   - `src/engine/app.ts`, `src/main.ts`, `index.html`, `src/styles.css`, `package.json` *(phục vụ chạy test, không thêm dependency)*
@@ -62,10 +62,10 @@
 ---
 
 ### TASK-003 — Cảnh ngoài trời: gom tuyết thành quả cầu, dấu vết trên nền tuyết & kéo thả quả cầu
-- **Trạng thái:** `Todo`
+- **Trạng thái:** `Review` *(nhánh `feat/task-003-outdoor-snowball`, baseline `161706e`, chờ Codex review & Project Owner phê duyệt)*
 - **Phạm vi file (`Locked Scope`):**
-  - `src/scenes/outdoor.ts`, `src/scenes/snowBall.ts` *(nếu tách logic quả cầu)*
-  - `src/engine/app.ts`, `src/main.ts`, `index.html`, `src/styles.css`
+  - `src/scenes/snowBall.ts`, `src/scenes/snowBall.test.ts`, `src/scenes/outdoor.ts`
+  - `src/engine/app.ts`, `package.json` *(chạy test, không thêm dependency)*
   - `TASKS.md`, `docs/handoffs/TASK-003-DEV.md`
 - **Tiêu chí nghiệm thu:**
   1. Giữ và di chuột/ngón tay trên nền tuyết để gom tuyết tạo thành quả cầu; bán kính quả cầu tăng tỉ lệ theo quãng đường/lượng tuyết gom được (có giới hạn min/max hợp lý).

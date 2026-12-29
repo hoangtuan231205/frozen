@@ -70,6 +70,7 @@ export class Engine {
     this._viewport = createViewport(cssWidth, cssHeight, dpr);
     if (prev.cssWidth !== this._viewport.cssWidth || prev.cssHeight !== this._viewport.cssHeight) {
       this.indoor.resetStrokeSegment();
+      this.outdoor.onViewportResize();
     }
     return this._viewport;
   }

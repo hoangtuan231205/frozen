@@ -1,39 +1,173 @@
 import type { PointerPoint, Scene, Viewport } from "../engine/scene.ts";
+import {
+  computeSnowfieldBounds,
+  radiusNormToPx,
+  SnowballWorld,
+  snowballToScreen,
+  type Snowball,
+  type SnowfieldBounds,
+} from "./snowBall.ts";
 
 /**
- * Outdoor snowfield scene state (expanded in TASK-003+ with snowball rolling and snowman building).
+ * Outdoor snowfield scene (TASK-003):
+ * - Hold and drag on snowfield to roll and grow a snowball by actual traveled distance
+ * - Leaves compacted snow tracks behind rolling snowballs
+ * - Select and drag existing snowballs without growing them
+ * - Preserves snowballs & tracks when switching scenes
+ * (Snowman stacking & collapse rules are reserved for TASK-004.)
  */
 export class OutdoorScene implements Scene {
   elapsed = 0;
-  private activePointerId: number | null = null;
+  readonly world: SnowballWorld;
+
+  constructor() {
+    this.world = new SnowballWorld();
+  }
 
   update(dt: number): void {
     this.elapsed += dt;
+    this.world.update(dt);
   }
 
-  onPointerDown(point: PointerPoint, _viewport: Viewport): void {
-    this.activePointerId = point.pointerId;
+  onViewportResize(): void {
+    this.world.onViewportResize();
   }
 
-  onPointerMove(_point: PointerPoint, _viewport: Viewport): void {
-    // Snowball rolling & drag interaction is implemented in TASK-003.
+  onPointerDown(point: PointerPoint, viewport: Viewport): void {
+    this.world.onPointerDown(point, viewport);
   }
 
-  onPointerUp(point: PointerPoint, _viewport: Viewport): void {
-    if (this.activePointerId === point.pointerId) {
-      this.activePointerId = null;
-    }
+  onPointerMove(point: PointerPoint, viewport: Viewport): void {
+    this.world.onPointerMove(point, viewport);
+  }
+
+  onPointerUp(point: PointerPoint, viewport: Viewport): void {
+    this.world.onPointerUp(point, viewport);
   }
 
   onPointerCancel(pointerId: number): void {
-    if (this.activePointerId === pointerId) {
-      this.activePointerId = null;
+    this.world.onPointerCancel(pointerId);
+  }
+
+  private renderTracks(ctx: CanvasRenderingContext2D, bounds: SnowfieldBounds): void {
+    if (this.world.tracks.length === 0) return;
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    for (const seg of this.world.tracks) {
+      const x0 = seg.nx0 * bounds.width;
+      const y0 = bounds.topY + seg.ny0 * bounds.height;
+      const x1 = seg.nx1 * bounds.width;
+      const y1 = bounds.topY + seg.ny1 * bounds.height;
+      const trackWidth = Math.max(8, radiusNormToPx(seg.widthNorm, bounds) * 0.95);
+
+      // Soft recessed shadow groove in snow
+      ctx.strokeStyle = "rgba(166, 192, 220, 0.42)";
+      ctx.lineWidth = trackWidth;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+
+      // Inner lighter compressed snow sheen
+      ctx.strokeStyle = "rgba(205, 224, 242, 0.48)";
+      ctx.lineWidth = Math.max(4, trackWidth * 0.55);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0 + 1.5);
+      ctx.lineTo(x1, y1 + 1.5);
+      ctx.stroke();
     }
+
+    ctx.restore();
+  }
+
+  private renderSnowball(
+    ctx: CanvasRenderingContext2D,
+    ball: Snowball,
+    bounds: SnowfieldBounds,
+    isActive: boolean,
+  ): void {
+    const { x, y, radius } = snowballToScreen(ball, bounds);
+    const liftY = isActive ? -3 : 0;
+
+    // Ground contact shadow
+    ctx.save();
+    ctx.fillStyle = isActive ? "rgba(74, 102, 138, 0.24)" : "rgba(74, 102, 138, 0.28)";
+    ctx.beginPath();
+    ctx.ellipse(
+      x,
+      y + radius * 0.84,
+      radius * (isActive ? 0.94 : 0.88),
+      radius * 0.28,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+
+    // Snowball body with soft 3D winter lighting
+    const bodyY = y + liftY;
+    const grad = ctx.createRadialGradient(
+      x - radius * 0.32,
+      bodyY - radius * 0.34,
+      radius * 0.12,
+      x,
+      bodyY,
+      radius,
+    );
+    grad.addColorStop(0.0, "#ffffff");
+    grad.addColorStop(0.68, "#eef5fc");
+    grad.addColorStop(1.0, "#c8dcf0");
+
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, bodyY, radius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle rolling snow texture specks rotating with rollAngle
+    ctx.fillStyle = "rgba(176, 200, 224, 0.45)";
+    for (let i = 0; i < 3; i += 1) {
+      const a = ball.rollAngle + i * 2.1;
+      const sx = x + Math.cos(a) * radius * 0.48;
+      const sy = bodyY + Math.sin(a) * radius * 0.36;
+      ctx.beginPath();
+      ctx.arc(sx, sy, Math.max(1.4, radius * 0.075), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Crisp soft rim highlight when selected/rolling
+    ctx.strokeStyle = isActive ? "rgba(255, 255, 255, 0.92)" : "rgba(192, 212, 232, 0.65)";
+    ctx.lineWidth = isActive ? 2 : 1.25;
+    ctx.beginPath();
+    ctx.arc(x, bodyY, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  private renderPuffs(ctx: CanvasRenderingContext2D, bounds: SnowfieldBounds): void {
+    if (this.world.puffs.length === 0) return;
+
+    ctx.save();
+    for (const puff of this.world.puffs) {
+      const progress = Math.min(1, puff.life / puff.maxLife);
+      const px = puff.nx * bounds.width + puff.vx * puff.life;
+      const py = bounds.topY + puff.ny * bounds.height + puff.vy * puff.life;
+      const alpha = (1 - progress) * 0.65;
+      ctx.fillStyle = `rgba(248, 252, 255, ${alpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, puff.radius * (1 + progress * 0.5), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   render(ctx: CanvasRenderingContext2D, viewport: Viewport): void {
     const w = viewport.cssWidth;
     const h = viewport.cssHeight;
+    const bounds = computeSnowfieldBounds(viewport);
 
     // Crisp winter sky gradient
     const grad = ctx.createLinearGradient(0, 0, 0, h * 0.65);
@@ -71,7 +205,7 @@ export class OutdoorScene implements Scene {
     ctx.fill();
 
     // Main interactive snowfield expanse
-    const groundY = h * 0.62;
+    const groundY = bounds.topY;
     const groundGrad = ctx.createLinearGradient(0, groundY, 0, h);
     groundGrad.addColorStop(0.0, "#e6f0fa");
     groundGrad.addColorStop(1.0, "#f5f9fe");
@@ -79,10 +213,25 @@ export class OutdoorScene implements Scene {
     ctx.beginPath();
     ctx.moveTo(0, h);
     ctx.lineTo(0, groundY + h * 0.02);
-    ctx.quadraticCurveTo(w * 0.42, groundY - h * 0.05, w * 0.74, groundY + h * 0.01);
-    ctx.quadraticCurveTo(w * 0.9, groundY + h * 0.04, w, groundY);
+    ctx.quadraticCurveTo(w * 0.42, groundY - h * 0.04, w * 0.74, groundY + h * 0.01);
+    ctx.quadraticCurveTo(w * 0.9, groundY + h * 0.03, w, groundY);
     ctx.lineTo(w, h);
     ctx.closePath();
     ctx.fill();
+
+    // Compacted snow tracks
+    this.renderTracks(ctx, bounds);
+
+    // Resting snowballs
+    const draggingId = this.world.draggingBallId;
+    for (const ball of this.world.balls) {
+      this.renderSnowball(ctx, ball, bounds, ball.id === draggingId);
+    }
+
+    // Active rolling snowball + kicked-up snow puffs
+    if (this.world.rollingBall) {
+      this.renderSnowball(ctx, this.world.rollingBall, bounds, true);
+    }
+    this.renderPuffs(ctx, bounds);
   }
 }
