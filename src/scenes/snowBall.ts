@@ -593,6 +593,13 @@ export class SnowballWorld {
     }
   }
 
+  private appendDust(particles: readonly SnowDustParticle[]): void {
+    this.dust.push(...particles);
+    if (this.dust.length > MAX_DUST_PARTICLES) {
+      this.dust.splice(0, this.dust.length - MAX_DUST_PARTICLES);
+    }
+  }
+
   private emitDust(cssX: number, cssY: number, bounds: SnowfieldBounds, count: number): void {
     const burst = createDustBurst(
       cssX,
@@ -602,10 +609,7 @@ export class SnowballWorld {
       count,
       this.dustSeed++,
     );
-    this.dust.push(...burst);
-    if (this.dust.length > MAX_DUST_PARTICLES) {
-      this.dust.splice(0, this.dust.length - MAX_DUST_PARTICLES);
-    }
+    this.appendDust(burst);
   }
 
   private launchFallingBall(
@@ -944,8 +948,8 @@ export class SnowballWorld {
           f.vyRatio = -f.vyRatio * 0.25;
           f.vxNorm *= 0.5;
           f.bounced = true;
-          this.dust.push(
-            ...createDustBurst(f.nx * 1000, f.yRatio * 1000, 1000, 1000, 6, this.dustSeed++),
+          this.appendDust(
+            createDustBurst(f.nx * 1000, f.yRatio * 1000, 1000, 1000, 6, this.dustSeed++),
           );
         } else {
           f.ball.nx = f.nx;

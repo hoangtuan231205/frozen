@@ -152,7 +152,7 @@ body {
   transition: background-color 160ms ease, color 160ms ease, transform 120ms ease;
 }
 
-.tool-btn:hover:not(:disabled) {
+.tool-btn:hover:not(:disabled):not(.is-active) {
   background: rgba(232, 242, 255, 0.26);
 }
 
@@ -177,38 +177,70 @@ body {
 
 @media (max-width: 600px), (pointer: coarse) {
   .tool-btn {
-    min-height: 38px;
+    min-height: 44px;
     padding: 7px 10px;
     font-size: 12px;
   }
 
   .tool-hud--sub {
-    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 56px);
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px);
   }
 }
 
-/* Mobile landscape: dock accessory bar vertically on the right edge so center snowmen stay unobstructed */
+@media (max-width: 600px) and (orientation: portrait) {
+  #outdoor-hud, #accessory-hud {
+    width: min(380px, 100% - 16px);
+    gap: 3px;
+    border-radius: 22px;
+    background: rgba(23, 39, 64, 0.8);
+  }
+
+  #outdoor-hud button, #accessory-hud button {
+    flex: 1 0 44px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 0;
+    font-size: clamp(10px, 3vw, 12px);
+    border-radius: 16px;
+  }
+
+  .tool-btn .hud-icon {
+    width: 19px;
+    height: 19px;
+  }
+}
+
+/* Keep the entire central snowfield accessible, including the bottom edge. */
 @media (max-height: 520px) and (orientation: landscape) {
-  .tool-hud--sub {
-    left: auto;
-    right: max(12px, env(safe-area-inset-right));
-    top: 50%;
+  #outdoor-hud, #accessory-hud {
+    --inset: max(8px, env(safe-area-inset-top), env(safe-area-inset-bottom));
+    top: 50dvh;
     bottom: auto;
     transform: translateY(-50%);
     flex-direction: column;
-    max-width: none;
-    max-height: calc(100dvh - 110px);
-    overflow-x: visible;
+    max-height: calc(100dvh - 2 * var(--inset));
     overflow-y: auto;
     border-radius: 22px;
-    padding: 6px;
+    background: rgba(23, 39, 64, 0.8);
+    gap: 3px;
   }
 
-  .tool-hud--sub .acc-btn {
+  #outdoor-hud {
+    left: max(10px, env(safe-area-inset-left));
+  }
+
+  #accessory-hud {
+    left: auto;
+    right: max(10px, env(safe-area-inset-right));
+  }
+
+  #outdoor-hud button, #accessory-hud button {
     width: 100%;
+    min-height: 44px;
+    border-radius: 16px;
     justify-content: flex-start;
-    min-height: 34px;
-    padding: 6px 10px;
+    padding: 6px 9px;
   }
 }
 

@@ -53,37 +53,67 @@ export class OutdoorScene implements Scene {
     this.world.onPointerCancel(pointerId);
   }
 
+  // A single fill per band keeps overlapping caps from darkening at every sample.
+  private readonly grooves = [1.14, 1, 0.84, 0.64].map(scale => ({
+    scale, path: null as Path2D | null,
+  }));
+  private lastTrack?: (typeof this.world.tracks)[number];
+  private trackWidth = 0;
+  private trackHeight = 0;
+
   private renderTracks(ctx: CanvasRenderingContext2D, bounds: SnowfieldBounds): void {
-    if (this.world.tracks.length === 0) return;
+    const tracks = this.world.tracks;
+    const tail = tracks[tracks.length - 1];
+    if (!tail) return;
 
-    ctx.save();
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-
-    for (const seg of this.world.tracks) {
-      const x0 = seg.nx0 * bounds.width;
-      const y0 = bounds.topY + seg.ny0 * bounds.height;
-      const x1 = seg.nx1 * bounds.width;
-      const y1 = bounds.topY + seg.ny1 * bounds.height;
-      const trackWidth = Math.max(8, radiusNormToPx(seg.widthNorm, bounds) * 0.95);
-
-      // Soft recessed shadow groove in snow
-      ctx.strokeStyle = "rgba(166, 192, 220, 0.42)";
-      ctx.lineWidth = trackWidth;
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x1, y1);
-      ctx.stroke();
-
-      // Inner lighter compressed snow sheen
-      ctx.strokeStyle = "rgba(205, 224, 242, 0.48)";
-      ctx.lineWidth = Math.max(4, trackWidth * 0.55);
-      ctx.beginPath();
-      ctx.moveTo(x0, y0 + 1.5);
-      ctx.lineTo(x1, y1 + 1.5);
-      ctx.stroke();
+    // Undo and cancellation replace segments. Rebuild only on edits or resize.
+    if (this.lastTrack !== tail || this.trackWidth !== bounds.width || this.trackHeight !== bounds.height) {
+      this.lastTrack = tail;
+      this.trackWidth = bounds.width;
+      this.trackHeight = bounds.height;
+      for (const band of this.grooves) {
+        const path = new Path2D();
+        let lastX = -1, lastY = -1, lastR = 0;
+        for (const seg of tracks) {
+          const x = seg.nx0 * bounds.width;
+          const y = bounds.topY + seg.ny0 * bounds.height;
+          const x1 = seg.nx1 * bounds.width;
+          const y1 = bounds.topY + seg.ny1 * bounds.height;
+          const length = Math.hypot(x1 - x, y1 - y);
+          if (!length) continue;
+          const nx = (y - y1) / length;
+          const ny = (x1 - x) / length;
+          const r = radiusNormToPx(seg.widthNorm, bounds) * 0.47 * band.scale;
+          const joined = x === lastX && y === lastY;
+          const r0 = joined ? lastR : Math.min(r, 6 * band.scale);
+          if (!joined) {
+            path.moveTo(x + r0, y);
+            path.arc(x, y, r0, 0, 2 * Math.PI);
+          }
+          // Clockwise tapered ribbon and round joint share the same winding.
+          path.moveTo(x - nx * r0, y - ny * r0);
+          path.lineTo(x1 - nx * r, y1 - ny * r);
+          path.lineTo(x1 + nx * r, y1 + ny * r);
+          path.lineTo(x + nx * r0, y + ny * r0);
+          path.closePath();
+          path.moveTo(x1 + r, y1);
+          path.arc(x1, y1, r, 0, 2 * Math.PI);
+          lastX = x1;
+          lastY = y1;
+          lastR = r;
+        }
+        band.path = path;
+      }
     }
-
+    ctx.save();
+    ctx.fillStyle = "rgba(100, 143, 185, 0.065)";
+    for (const band of this.grooves) {
+      if (band.path) ctx.fill(band.path);
+    }
+    ctx.translate(0, 2);
+    ctx.fillStyle = "rgba(245, 252, 255, 0.36)";
+    const inner = this.grooves[3]?.path;
+    if (inner) ctx.fill(inner);
     ctx.restore();
   }
 
@@ -525,24 +555,27 @@ export class OutdoorScene implements Scene {
       ctx.fill();
     }
 
-    // Subtle winter moon/sun glow moving gently to verify live loop
-    const glowX = w * 0.78;
-    const glowY = h * 0.22 + Math.sin(this.elapsed * 0.6) * 2.5;
-    const glowR = Math.min(68, Math.max(28, Math.min(w, h) * 0.075));
-
-    ctx.fillStyle = "rgba(255, 248, 232, 0.12)";
+    // Warm lunar bloom fading into the blue sky.
+    const mx = w * 0.78;
+    const my = h * 0.22 + Math.sin(this.elapsed * 0.6) * 2.5;
+    const moon = Math.min(38, Math.max(16, Math.min(w, h) * 0.042));
+    const halo = moon * 5.4;
+    const light = ctx.createRadialGradient(mx, my, 0, mx, my, halo);
+    light.addColorStop(0, "#fff5ce");
+    light.addColorStop(0.18, "rgba(255, 236, 190, 0.64)");
+    light.addColorStop(0.25, "rgba(255, 231, 185, 0.32)");
+    light.addColorStop(0.46, "rgba(255, 235, 210, 0.14)");
+    light.addColorStop(0.72, "rgba(235, 227, 224, 0.06)");
+    light.addColorStop(1, "rgba(205, 226, 255, 0)");
+    ctx.fillStyle = light;
+    ctx.fillRect(mx - halo, my - halo, 2 * halo, 2 * halo);
+    const disc = ctx.createRadialGradient(mx - moon * 0.3, my - moon * 0.35, 0, mx, my, moon);
+    disc.addColorStop(0, "#fffef6");
+    disc.addColorStop(0.85, "#fff5da");
+    disc.addColorStop(1, "#ffebc3");
+    ctx.fillStyle = disc;
     ctx.beginPath();
-    ctx.arc(glowX, glowY, glowR * 2.1, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "rgba(255, 248, 232, 0.2)";
-    ctx.beginPath();
-    ctx.arc(glowX, glowY, glowR * 1.4, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = "rgba(255, 250, 240, 0.88)";
-    ctx.beginPath();
-    ctx.arc(glowX, glowY, glowR * 0.55, 0, Math.PI * 2);
+    ctx.arc(mx, my, moon, 0, Math.PI * 2);
     ctx.fill();
 
     // Layer 0 (far) snowfall behind distant hills

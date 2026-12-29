@@ -4,6 +4,7 @@ import { Engine } from "../engine/app.ts";
 import { createViewport, type PointerPoint } from "../engine/scene.ts";
 import {
   computeSnowfieldBounds,
+  MAX_DUST_PARTICLES,
   MAX_RADIUS_NORM,
   MIN_RADIUS_NORM,
   SnowballWorld,
@@ -276,4 +277,44 @@ test("path-length invariance: 1x100px equals 20x5px in middle, near edge, and af
     Math.abs(afterResize1 - afterResize20) < 1e-12,
     `after resize: 1x100 (${afterResize1}) !== 20x5 (${afterResize20})`,
   );
+});
+
+test("dust cap MAX_DUST_PARTICLES=120 holds during ball bounce combined with consecutive duck stamps", () => {
+  const vp = createViewport(1280, 720, 1);
+  const world = new SnowballWorld();
+
+  // Roll (500, 510) -> (650, 510), then drag up to (650, 280) and release so it falls and bounces
+  world.onPointerDown(pt(500, 510, 1), vp);
+  world.onPointerMove(pt(650, 510, 1), vp);
+  world.onPointerUp(pt(650, 510, 1), vp);
+
+  world.onPointerDown(pt(650, 510, 2), vp);
+  world.onPointerMove(pt(650, 280, 2), vp);
+  world.onPointerUp(pt(650, 280, 2), vp);
+  assert.equal(world.fallingBalls.length, 1);
+
+  world.setTool("duck");
+  let sawBounce = false;
+  let peakDust = 0;
+
+  for (let step = 0; step < 60; step += 1) {
+    if (step >= 10 && step <= 22) {
+      const x = 100 + 40 * (step - 10);
+      const id = 10 + step;
+      world.onPointerDown(pt(x, 600, id), vp);
+      world.onPointerUp(pt(x, 600, id), vp);
+    }
+    world.update(1 / 60);
+    if (world.fallingBalls[0]?.bounced) {
+      sawBounce = true;
+    }
+    peakDust = Math.max(peakDust, world.dust.length);
+    assert.ok(
+      world.dust.length <= MAX_DUST_PARTICLES,
+      `step ${step}: dust length ${world.dust.length} exceeded MAX_DUST_PARTICLES=${MAX_DUST_PARTICLES}`,
+    );
+  }
+
+  assert.equal(sawBounce, true);
+  assert.equal(peakDust, MAX_DUST_PARTICLES);
 });

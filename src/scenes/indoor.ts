@@ -143,20 +143,54 @@ export class IndoorScene implements Scene {
     if (this.fog.isDirty) {
       const data = this.fogImageData.data;
       const density = this.fog.density;
+      const cols = this.fog.cols;
       for (let i = 0; i < density.length; i += 1) {
         const d = density[i] ?? 0;
+        // Feather the wipe on the texture only. Keep the simulation mask untouched.
+        const x = i % cols;
+        const neighbors = (x ? density[i - 1] ?? d : d) +
+          (x + 1 < cols ? density[i + 1] ?? d : d) +
+          (density[i - cols] ?? d) + (density[i + cols] ?? d);
+        const mist = d * 0.52 + neighbors * 0.12;
+        const grain = ((Math.imul(i ^ (i >>> 5), 0x45d9f3b) >>> 24) / 255 - 0.5) * 9;
         const offset = i * 4;
         // Cool frosted-white condensation tint
         data[offset] = 226;
         data[offset + 1] = 238;
         data[offset + 2] = 250;
-        data[offset + 3] = Math.round(Math.min(1, Math.max(0, d)) * 228);
+        data[offset + 3] = mist * (228 + grain);
       }
       fogCtx.putImageData(this.fogImageData, 0, 0);
       this.fog.clearDirty();
     }
 
     return this.fogCanvas;
+  }
+
+  private renderTimber(ctx: CanvasRenderingContext2D, length: number, thickness: number): void {
+    const wood = ctx.createLinearGradient(0, 0, 0, thickness);
+    wood.addColorStop(0, "#372018");
+    wood.addColorStop(0.09, "#ab7650");
+    wood.addColorStop(0.18, "#765038");
+    wood.addColorStop(0.65, "#533123");
+    wood.addColorStop(0.75, "#39231c");
+    wood.addColorStop(0.83, "#94613e");
+    wood.addColorStop(1, "#43271e");
+    ctx.fillStyle = wood;
+    ctx.fillRect(0, 0, length, thickness);
+    ctx.lineWidth = 0.7;
+    for (let i = 1; i <= 9; i++) {
+      const y = thickness * i / 10;
+      ctx.strokeStyle = i % 3 ? "rgba(44,18,9,.28)" : "rgba(255,201,131,.23)";
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      for (let x = 0; x < length; x += 128) {
+        const bend = 2.6 * Math.sin(x * 0.013 + i * 0.7);
+        const span = Math.min(128, length - x);
+        ctx.bezierCurveTo(x + span * 0.25, y + bend, x + span * 0.64, y - bend, x + span, y);
+      }
+      ctx.stroke();
+    }
   }
 
   private renderDistantPines(
@@ -208,12 +242,21 @@ export class IndoorScene implements Scene {
     ctx.fillStyle = wallGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Close-up timber window casing with warm golden rim light
-    ctx.fillStyle = "#4b3528";
-    ctx.fillRect(glass.x - 14, glass.y - 14, glass.width + 28, glass.height + 28);
-    ctx.strokeStyle = "rgba(245, 198, 134, 0.28)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(glass.x - 13, glass.y - 13, glass.width + 26, glass.height + 26);
+    const trim = Math.min(26, glass.x * 0.84, glass.y * 0.84);
+    ctx.save();
+    ctx.translate(glass.x - trim, glass.y - trim);
+    this.renderTimber(ctx, glass.width + trim * 2, trim);
+    ctx.translate(0, trim);
+    for (const side of [0, glass.width + trim]) {
+      ctx.save();
+      ctx.translate(side + trim, 0);
+      ctx.rotate(Math.PI / 2);
+      this.renderTimber(ctx, glass.height, trim);
+      ctx.restore();
+    }
+    ctx.translate(0, glass.height);
+    this.renderTimber(ctx, glass.width + trim * 2, trim);
+    ctx.restore();
 
     // 2. Clipped window glass interior (cold twilight sky + distant pines + 3-layer wind snow + fog)
     ctx.save();
@@ -297,10 +340,10 @@ export class IndoorScene implements Scene {
     if (this.fog.hasVisibleFog()) {
       const fogTex = this.syncFogTexture();
       if (fogTex) {
-        const prevSmoothing = ctx.imageSmoothingEnabled;
+        ctx.save();
         ctx.imageSmoothingEnabled = true;
         ctx.drawImage(fogTex, glass.x, glass.y, glass.width, glass.height);
-        ctx.imageSmoothingEnabled = prevSmoothing;
+        ctx.restore();
       }
     }
 
@@ -322,11 +365,12 @@ export class IndoorScene implements Scene {
     ctx.lineWidth = 3.5;
     ctx.strokeRect(glass.x, glass.y, glass.width, glass.height);
 
-    const sillGrad = ctx.createLinearGradient(0, glass.y + glass.height + 2, 0, glass.y + glass.height + 16);
-    sillGrad.addColorStop(0.0, "#7c5a44");
-    sillGrad.addColorStop(0.45, "#5c4132");
-    sillGrad.addColorStop(1.0, "#3b2920");
+    const bottom = glass.y + glass.height;
+    const sillGrad = ctx.createLinearGradient(0, bottom, 0, bottom + trim);
+    sillGrad.addColorStop(0, "#efb779");
+    sillGrad.addColorStop(0.25, "rgba(255,190,119,.32)");
+    sillGrad.addColorStop(1, "rgba(40,16,8,.3)");
     ctx.fillStyle = sillGrad;
-    ctx.fillRect(glass.x - 18, glass.y + glass.height + 2, glass.width + 36, 14);
+    ctx.fillRect(glass.x - trim, bottom, glass.width + 2 * trim, trim);
   }
 }
