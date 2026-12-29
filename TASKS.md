@@ -48,8 +48,8 @@
 ### TASK-002 — Cảnh trong nhà: cửa kính 85–90%, tuyết rơi ngoài trời, hà hơi tạo sương & vẽ xóa sương
 - **Trạng thái:** `Review` *(nhánh `feat/task-002-indoor-window-fog`, baseline `e7cc1a7`, chờ Codex review & Project Owner phê duyệt)*
 - **Phạm vi file (`Locked Scope`):**
-  - `src/scenes/indoor.ts`, `src/scenes/indoorFog.ts` *(nếu tách lưới/mask sương)*
-  - `src/engine/app.ts`, `src/main.ts`, `index.html`, `src/styles.css` *(nút HUD hà hơi cho cảnh Indoor)*
+  - `src/scenes/indoor.ts`, `src/scenes/indoorFog.ts`, `src/scenes/indoorFog.test.ts`
+  - `src/engine/app.ts`, `src/main.ts`, `index.html`, `src/styles.css`, `package.json` *(phục vụ chạy test, không thêm dependency)*
   - `TASKS.md`, `docs/handoffs/TASK-002-DEV.md`
 - **Tiêu chí nghiệm thu:**
   1. Khung cửa kính chiếm 85–90% khung nhìn, có khung cửa ấm áp tối giản bám ảnh tham chiếu.

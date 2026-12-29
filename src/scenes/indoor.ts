@@ -36,6 +36,12 @@ export class IndoorScene implements Scene {
     this.fog.triggerBreath();
   }
 
+  /** Breaks the current stroke segment on viewport resize/orientation change without dropping the active pointer or prior strokes. */
+  resetStrokeSegment(): void {
+    this.lastDrawX = null;
+    this.lastDrawY = null;
+  }
+
   update(dt: number): void {
     this.elapsed += dt;
     this.snow.update(dt);

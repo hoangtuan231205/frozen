@@ -142,3 +142,93 @@ test("Engine triggers breath only in indoor scene and forwards pointer drawing o
   engine.setScene("outdoor");
   assert.equal(engine.triggerIndoorBreath(), false);
 });
+
+test("resizing or rotating mid-stroke does not draw a diagonal streak and keeps drawing active", () => {
+  const cases: ReadonlyArray<{
+    name: string;
+    from: [number, number];
+    to: [number, number];
+    pointerType: "mouse" | "touch";
+  }> = [
+    { name: "desktop 1280x720 -> 720x960", from: [1280, 720], to: [720, 960], pointerType: "mouse" },
+    { name: "mobile 390x844 -> 844x390", from: [390, 844], to: [844, 390], pointerType: "touch" },
+    { name: "mobile 844x390 -> 390x844", from: [844, 390], to: [390, 844], pointerType: "touch" },
+  ];
+
+  for (const tc of cases) {
+    const [w1, h1] = tc.from;
+    const [w2, h2] = tc.to;
+    const engine = new Engine(w1, h1, 1);
+
+    // Fill fog completely via breath
+    engine.triggerIndoorBreath();
+    for (let i = 0; i < 20; i += 1) {
+      engine.update(BREATH_DURATION_SEC / 20);
+    }
+
+    // Start stroke at (30%, 30%) of initial viewport without releasing pointer
+    const x1 = w1 * 0.3;
+    const y1 = h1 * 0.3;
+    engine.handlePointerDown({
+      pointerId: 1,
+      x: x1,
+      y: y1,
+      pressure: 0.5,
+      pointerType: tc.pointerType,
+      isPrimary: true,
+    });
+
+    const newGlass = computeWindowGlassRect(createViewport(w2, h2, 1));
+    // Midpoint between old CSS point (x1, y1) and new CSS point (x2, y2) projected onto newGlass
+    const x2 = w2 * 0.3;
+    const y2 = h2 * 0.3;
+    const midNx = ((x1 + x2) * 0.5 - newGlass.x) / newGlass.width;
+    const midNy = ((y1 + y2) * 0.5 - newGlass.y) / newGlass.height;
+    const midBefore = engine.indoor.fog.sampleDensity(midNx, midNy);
+
+    // Resize/rotate viewport while pointer is STILL held down
+    engine.resize(w2, h2, 1);
+
+    // Move to relative (30%, 30%) on the new viewport
+    engine.handlePointerMove({
+      pointerId: 1,
+      x: x2,
+      y: y2,
+      pressure: 0.5,
+      pointerType: tc.pointerType,
+      isPrimary: true,
+    });
+
+    const midAfter = engine.indoor.fog.sampleDensity(midNx, midNy);
+    assert.ok(
+      midAfter >= midBefore - 0.02,
+      `${tc.name}: expected no diagonal cut at midpoint (${midBefore} -> ${midAfter})`,
+    );
+
+    // Prior stroke at (30%, 30%) normalized in glass stays cleared
+    const startNx = (x2 - newGlass.x) / newGlass.width;
+    const startNy = (y2 - newGlass.y) / newGlass.height;
+    assert.ok(
+      engine.indoor.fog.sampleDensity(startNx, startNy) < 0.25,
+      `${tc.name}: expected stroke at (30%,30%) to remain cleared`,
+    );
+
+    // Continuing to drag without releasing still draws normally on the new viewport
+    const x3 = w2 * 0.6;
+    const y3 = h2 * 0.6;
+    engine.handlePointerMove({
+      pointerId: 1,
+      x: x3,
+      y: y3,
+      pressure: 0.5,
+      pointerType: tc.pointerType,
+      isPrimary: true,
+    });
+    const endNx = (x3 - newGlass.x) / newGlass.width;
+    const endNy = (y3 - newGlass.y) / newGlass.height;
+    assert.ok(
+      engine.indoor.fog.sampleDensity(endNx, endNy) < 0.25,
+      `${tc.name}: expected continued drawing after resize to clear fog`,
+    );
+  }
+});

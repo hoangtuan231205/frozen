@@ -66,7 +66,11 @@ export class Engine {
   }
 
   resize(cssWidth: number, cssHeight: number, dpr: number): Viewport {
+    const prev = this._viewport;
     this._viewport = createViewport(cssWidth, cssHeight, dpr);
+    if (prev.cssWidth !== this._viewport.cssWidth || prev.cssHeight !== this._viewport.cssHeight) {
+      this.indoor.resetStrokeSegment();
+    }
     return this._viewport;
   }
 
