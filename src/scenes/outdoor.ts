@@ -1,4 +1,5 @@
 import type { PointerPoint, Scene, Viewport } from "../engine/scene.ts";
+import { duckToScreen, type SnowDuck } from "./accessories.ts";
 import {
   computeSnowfieldBounds,
   radiusNormToPx,
@@ -7,7 +8,7 @@ import {
   type Snowball,
   type SnowfieldBounds,
 } from "./snowBall.ts";
-import { snowmanTiersToScreen, type Snowman } from "./snowman.ts";
+import { snowmanTiersToScreen, type Snowman, type SnowmanTierScreen } from "./snowman.ts";
 
 /**
  * Outdoor snowfield scene (TASK-003):
@@ -201,6 +202,234 @@ export class OutdoorScene implements Scene {
         i === 0,
       );
     }
+
+    this.renderSnowmanAccessories(ctx, snowman, tiers, settleBounce);
+  }
+
+  private renderSnowmanAccessories(
+    ctx: CanvasRenderingContext2D,
+    snowman: Snowman,
+    tiers: readonly SnowmanTierScreen[],
+    settleBounce: number,
+  ): void {
+    const acc = snowman.accessories;
+    if (!acc.eyes && !acc.carrot && !acc.buttons && !acc.scarf && !acc.hat) {
+      return;
+    }
+
+    const head = tiers[tiers.length - 1]!;
+    const body = tiers[tiers.length - 2] ?? tiers[0]!;
+    const headY = head.y - settleBounce;
+    const hr = head.radius;
+    const br = body.radius;
+
+    ctx.save();
+
+    // Scarf around neck seam between head and body
+    if (acc.scarf) {
+      const neckY = headY + hr * 0.72;
+      const scarfW = hr * 1.65;
+      const scarfH = Math.max(5, hr * 0.34);
+
+      ctx.fillStyle = "#c93b3b";
+      ctx.beginPath();
+      ctx.roundRect(head.x - scarfW * 0.5, neckY - scarfH * 0.45, scarfW, scarfH, scarfH * 0.45);
+      ctx.fill();
+
+      // Scarf hanging tail
+      const tailW = Math.max(4.5, hr * 0.34);
+      const tailH = Math.max(10, br * 0.72);
+      ctx.beginPath();
+      ctx.roundRect(head.x + hr * 0.22, neckY, tailW, tailH, tailW * 0.35);
+      ctx.fill();
+
+      // Warm gold accent stripe on scarf tail
+      ctx.fillStyle = "#f2d27a";
+      ctx.fillRect(head.x + hr * 0.22, neckY + tailH * 0.65, tailW, Math.max(2, tailH * 0.14));
+    }
+
+    // Coal buttons on torso
+    if (acc.buttons) {
+      const btnR = Math.max(2, br * 0.1);
+      ctx.fillStyle = "#232833";
+      for (const frac of [-0.28, 0.04, 0.36]) {
+        ctx.beginPath();
+        ctx.arc(body.x, body.y + br * frac, btnR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Coal eyes on head
+    if (acc.eyes) {
+      const eyeR = Math.max(2, hr * 0.11);
+      const eyeDx = hr * 0.3;
+      const eyeY = headY - hr * 0.16;
+      ctx.fillStyle = "#1e2430";
+      ctx.beginPath();
+      ctx.arc(head.x - eyeDx, eyeY, eyeR, 0, Math.PI * 2);
+      ctx.arc(head.x + eyeDx, eyeY, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Carrot nose on head
+    if (acc.carrot) {
+      const noseY = headY + hr * 0.04;
+      const noseLen = Math.max(8, hr * 0.64);
+      const noseHalfH = Math.max(2.5, hr * 0.14);
+      ctx.fillStyle = "#ea7824";
+      ctx.beginPath();
+      ctx.moveTo(head.x, noseY - noseHalfH);
+      ctx.lineTo(head.x + noseLen, noseY + noseHalfH * 0.2);
+      ctx.lineTo(head.x, noseY + noseHalfH);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Cozy winter top hat on head
+    if (acc.hat) {
+      const brimY = headY - hr * 0.82;
+      const brimW = hr * 1.68;
+      const brimH = Math.max(4, hr * 0.22);
+      const crownW = hr * 1.08;
+      const crownH = Math.max(10, hr * 0.86);
+
+      ctx.fillStyle = "#262c3a";
+      ctx.beginPath();
+      ctx.roundRect(head.x - brimW * 0.5, brimY - brimH * 0.5, brimW, brimH, brimH * 0.5);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.roundRect(head.x - crownW * 0.5, brimY - crownH, crownW, crownH, 3);
+      ctx.fill();
+
+      // Crimson ribbon band
+      ctx.fillStyle = "#c93b3b";
+      ctx.fillRect(
+        head.x - crownW * 0.5,
+        brimY - brimH * 0.5 - Math.max(3, crownH * 0.22),
+        crownW,
+        Math.max(3, crownH * 0.22),
+      );
+    }
+
+    ctx.restore();
+  }
+
+  private renderSnowDuck(
+    ctx: CanvasRenderingContext2D,
+    duck: SnowDuck,
+    bounds: SnowfieldBounds,
+  ): void {
+    const { x, y, size } = duckToScreen(duck, bounds);
+    const p = duck.moldProgress;
+
+    ctx.save();
+
+    // Snow duck emerges during compression (0.2 -> 0.55) and remains after mold lifts
+    const duckAlpha = p < 0.2 ? 0 : Math.min(1, (p - 0.2) / 0.35);
+    if (duckAlpha > 0) {
+      ctx.globalAlpha = duckAlpha;
+
+      // Ground contact shadow
+      ctx.fillStyle = "rgba(74, 102, 138, 0.26)";
+      ctx.beginPath();
+      ctx.ellipse(x, y + size * 0.42, size * 0.72, size * 0.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Snow duck body
+      const bodyGrad = ctx.createRadialGradient(
+        x - size * 0.15,
+        y - size * 0.1,
+        size * 0.1,
+        x,
+        y,
+        size * 0.85,
+      );
+      bodyGrad.addColorStop(0.0, "#ffffff");
+      bodyGrad.addColorStop(0.7, "#eef5fc");
+      bodyGrad.addColorStop(1.0, "#c8dcf0");
+      ctx.fillStyle = bodyGrad;
+
+      // Tail
+      ctx.beginPath();
+      ctx.moveTo(x - size * 0.48, y + size * 0.08);
+      ctx.lineTo(x - size * 0.82, y - size * 0.24);
+      ctx.lineTo(x - size * 0.28, y - size * 0.14);
+      ctx.closePath();
+      ctx.fill();
+
+      // Plump body oval
+      ctx.beginPath();
+      ctx.ellipse(x - size * 0.06, y + size * 0.08, size * 0.58, size * 0.38, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Round head
+      const headX = x + size * 0.32;
+      const headY = y - size * 0.3;
+      const headR = size * 0.32;
+      ctx.beginPath();
+      ctx.arc(headX, headY, headR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sculpted snow beak
+      ctx.fillStyle = "#d5e5f5";
+      ctx.beginPath();
+      ctx.moveTo(headX + headR * 0.78, headY - headR * 0.22);
+      ctx.lineTo(headX + headR * 1.5, headY + headR * 0.05);
+      ctx.lineTo(headX + headR * 0.78, headY + headR * 0.28);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle sculpted eye dimple
+      ctx.fillStyle = "rgba(116, 144, 174, 0.75)";
+      ctx.beginPath();
+      ctx.arc(headX + headR * 0.26, headY - headR * 0.15, Math.max(1.5, size * 0.06), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Soft rim outline
+      ctx.strokeStyle = "rgba(186, 208, 232, 0.72)";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(headX, headY, headR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Translucent duck mold press & lift animation (0 -> 1)
+    if (p < 1) {
+      let offsetY = 0;
+      let moldAlpha = 0.82;
+      let scaleY = 1;
+      if (p < 0.45) {
+        const t = p / 0.45;
+        offsetY = -(1 - t) * size * 0.95;
+        scaleY = 1 - Math.sin(t * Math.PI) * 0.1;
+      } else {
+        const t = (p - 0.45) / 0.55;
+        offsetY = -t * size * 1.45;
+        moldAlpha = (1 - t) * 0.82;
+      }
+
+      ctx.globalAlpha = Math.max(0, moldAlpha);
+      ctx.translate(x, y + offsetY);
+      ctx.scale(1, scaleY);
+
+      ctx.fillStyle = "rgba(246, 206, 86, 0.58)";
+      ctx.strokeStyle = "rgba(214, 158, 36, 0.92)";
+      ctx.lineWidth = 2;
+
+      ctx.beginPath();
+      ctx.roundRect(-size * 0.86, -size * 0.68, size * 1.72, size * 1.18, size * 0.35);
+      ctx.fill();
+      ctx.stroke();
+
+      // Mold handle stem on top
+      ctx.fillStyle = "rgba(224, 174, 48, 0.85)";
+      ctx.beginPath();
+      ctx.roundRect(-size * 0.16, -size * 1.05, size * 0.32, size * 0.42, 4);
+      ctx.fill();
+    }
+
+    ctx.restore();
   }
 
   private renderDust(ctx: CanvasRenderingContext2D, bounds: SnowfieldBounds): void {
@@ -295,7 +524,12 @@ export class OutdoorScene implements Scene {
     // Compacted snow tracks
     this.renderTracks(ctx, bounds);
 
-    // Assembled 2-tier and 3-tier snowmen
+    // Molded snow ducks
+    for (const duck of this.world.ducks) {
+      this.renderSnowDuck(ctx, duck, bounds);
+    }
+
+    // Assembled 2-tier and 3-tier snowmen (with accessories)
     for (const snowman of this.world.snowmen) {
       this.renderSnowman(ctx, snowman, bounds);
     }

@@ -12,8 +12,8 @@
 | `TASK-001` | Scaffold TypeScript + Vite + Canvas 2D, game loop, resize/DPR, Pointer Events, quản lý 2 scene & chuyển cảnh không reload *(đã chuyển đổi từ Rust/Wasm)* | `Done (có điều kiện)` | — | `docs/handoffs/TASK-001-DEV.md` |
 | `TASK-002` | Cảnh trong nhà: cửa kính 85–90%, tuyết ngoài trời, hà hơi tạo sương, vẽ xóa sương & mờ dần | `Done (có điều kiện)` | `TASK-001` | `docs/handoffs/TASK-002-DEV.md` |
 | `TASK-003` | Cảnh ngoài trời: gom tuyết thành quả cầu, dấu vết trên nền tuyết, kéo thả quả cầu tự tạo | `Done (có điều kiện)` | `TASK-001` | `docs/handoffs/TASK-003-DEV.md` |
-| `TASK-004` | Xếp 2 hoặc 3 quả cầu thành người tuyết, luật kích thước & sụp đổ kèm bụi tuyết | `Review` | `TASK-003` | `docs/handoffs/TASK-004-DEV.md` |
-| `TASK-005` | Khuôn vịt, phụ kiện, undo/xóa, giữ trạng thái khi chuyển cảnh | `Todo` | `TASK-002`, `TASK-004` | `docs/handoffs/TASK-005-DEV.md` |
+| `TASK-004` | Xếp 2 hoặc 3 quả cầu thành người tuyết, luật kích thước & sụp đổ kèm bụi tuyết | `Done (có điều kiện)` | `TASK-003` | `docs/handoffs/TASK-004-DEV.md` |
+| `TASK-005` | Khuôn vịt, phụ kiện, undo/xóa, giữ trạng thái khi chuyển cảnh | `Review` | `TASK-002`, `TASK-004` | `docs/handoffs/TASK-005-DEV.md` |
 | `TASK-006` | Hoàn thiện animation, tuyết theo lớp/gió, tối ưu hiệu năng & trải nghiệm chuột/touch | `Todo` | `TASK-005` | `docs/handoffs/TASK-006-DEV.md` |
 
 ---
@@ -77,7 +77,7 @@
 ---
 
 ### TASK-004 — Xếp 2 hoặc 3 quả cầu thành người tuyết, luật kích thước & sụp đổ bụi tuyết
-- **Trạng thái:** `Review` *(nhánh `feat/task-004-snowman-stacking`, baseline `4e08f4c`, chờ Codex review & Project Owner phê duyệt)*
+- **Trạng thái:** `Done (có điều kiện)` *(Project Owner duyệt chức năng tại `40bb3bb` trên nhánh `feat/task-004-snowman-stacking`; giữ kiểm thử điện thoại thật iOS/Android là `NOT VERIFIED`.)*
 - **Phạm vi file (`Locked Scope`):**
   - `src/scenes/outdoor.ts`, `src/scenes/snowBall.ts`, `src/scenes/snowBall.test.ts`, `src/scenes/snowman.ts`, `src/scenes/snowman.test.ts`
   - `package.json` *(chạy test, 0 dependency mới)*
@@ -92,10 +92,10 @@
 ---
 
 ### TASK-005 — Khuôn vịt, phụ kiện, undo/xóa & giữ trạng thái khi chuyển cảnh
-- **Trạng thái:** `Todo`
+- **Trạng thái:** `Review` *(nhánh `feat/task-005-duck-accessories-undo`, baseline `012500a`, chờ Codex review & Project Owner phê duyệt)*
 - **Phạm vi file (`Locked Scope`):**
-  - `src/scenes/outdoor.ts`, `src/scenes/indoor.ts`, `src/scenes/accessories.ts`, `src/engine/app.ts`, `src/main.ts`
-  - `index.html`, `src/styles.css`
+  - `src/scenes/accessories.ts`, `src/scenes/accessories.test.ts`, `src/scenes/snowman.ts`, `src/scenes/snowBall.ts`, `src/scenes/outdoor.ts`
+  - `src/engine/app.ts`, `src/main.ts`, `index.html`, `src/styles.css`, `package.json` *(chạy test, 0 dependency mới)*
   - `TASKS.md`, `docs/handoffs/TASK-005-DEV.md`
 - **Tiêu chí nghiệm thu:**
   1. Có công cụ **khuôn vịt tuyết** ở cảnh ngoài trời để tạo hình vịt tuyết trên bãi tuyết.

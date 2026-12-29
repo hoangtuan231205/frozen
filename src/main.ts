@@ -7,11 +7,19 @@ import {
   type PointerPoint,
   type SceneId,
 } from "./engine/scene.ts";
+import { isAccessoryKind, isOutdoorTool } from "./scenes/accessories.ts";
 
 const canvasEl = document.getElementById("world-canvas");
 const sceneButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".scene-btn"));
 const indoorHudEl = document.getElementById("indoor-hud");
 const breathBtnEl = document.getElementById("breath-btn");
+const outdoorHudEl = document.getElementById("outdoor-hud");
+const accessoryHudEl = document.getElementById("accessory-hud");
+const outdoorToolButtons = Array.from(
+  document.querySelectorAll<HTMLButtonElement>(".outdoor-tool-btn"),
+);
+const accessoryButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".acc-btn"));
+const undoBtnEl = document.getElementById("undo-btn");
 const bootErrorEl = document.getElementById("boot-error");
 
 let engine: Engine | null = null;
@@ -50,6 +58,32 @@ function applyCanvasBackingSize(canvas: HTMLCanvasElement, targetEngine: Engine)
   }
 }
 
+function syncOutdoorHud(): void {
+  if (!engine) return;
+  const isOutdoor = engine.activeScene === "outdoor";
+  if (outdoorHudEl) {
+    outdoorHudEl.hidden = !isOutdoor;
+  }
+  const activeTool = engine.outdoorTool;
+  for (const btn of outdoorToolButtons) {
+    const isActive = btn.dataset.tool === activeTool;
+    btn.classList.toggle("is-active", isActive);
+    btn.setAttribute("aria-pressed", String(isActive));
+  }
+  if (accessoryHudEl) {
+    accessoryHudEl.hidden = !isOutdoor || activeTool !== "accessory";
+  }
+  const activeAcc = engine.outdoorAccessory;
+  for (const btn of accessoryButtons) {
+    const isActive = btn.dataset.accessory === activeAcc;
+    btn.classList.toggle("is-active", isActive);
+    btn.setAttribute("aria-pressed", String(isActive));
+  }
+  if (undoBtnEl instanceof HTMLButtonElement) {
+    undoBtnEl.disabled = !engine.canUndoOutdoor;
+  }
+}
+
 function syncHud(activeScene: SceneId): void {
   for (const btn of sceneButtons) {
     const isActive = btn.dataset.scene === activeScene;
@@ -59,6 +93,7 @@ function syncHud(activeScene: SceneId): void {
   if (indoorHudEl) {
     indoorHudEl.hidden = activeScene !== "indoor";
   }
+  syncOutdoorHud();
 }
 
 function syncResize(canvas: HTMLCanvasElement): void {
@@ -150,27 +185,59 @@ function bindEvents(canvas: HTMLCanvasElement): void {
     });
   }
 
-  if (breathBtnEl instanceof HTMLButtonElement) {
-    const breathController = createHudButtonController(() => {
-      engine?.triggerIndoorBreath();
+  const bindHudButton = (btn: HTMLButtonElement, onActivate: () => void): void => {
+    const controller = createHudButtonController(onActivate);
+    btn.addEventListener("pointerdown", (event: PointerEvent) => {
+      controller.onPointerDown(event);
     });
-
-    breathBtnEl.addEventListener("pointerdown", (event: PointerEvent) => {
-      breathController.onPointerDown(event);
+    btn.addEventListener("pointercancel", (event: PointerEvent) => {
+      controller.onPointerCancel(event);
     });
-    breathBtnEl.addEventListener("pointercancel", (event: PointerEvent) => {
-      breathController.onPointerCancel(event);
+    btn.addEventListener("pointerup", (event: PointerEvent) => {
+      controller.onPointerUp(event, btn.getBoundingClientRect());
     });
-    breathBtnEl.addEventListener("pointerup", (event: PointerEvent) => {
-      breathController.onPointerUp(event, breathBtnEl.getBoundingClientRect());
-    });
-    breathBtnEl.addEventListener("click", (event: MouseEvent) => {
+    btn.addEventListener("click", (event: MouseEvent) => {
       const pointerEvt = event as MouseEvent & { pointerId?: number; pointerType?: string };
-      breathController.onClick({
+      controller.onClick({
         pointerId: pointerEvt.pointerId,
         pointerType: pointerEvt.pointerType,
         detail: event.detail,
       });
+    });
+  };
+
+  if (breathBtnEl instanceof HTMLButtonElement) {
+    bindHudButton(breathBtnEl, () => {
+      engine?.triggerIndoorBreath();
+    });
+  }
+
+  for (const btn of outdoorToolButtons) {
+    bindHudButton(btn, () => {
+      const tool = btn.dataset.tool;
+      if (engine && tool && isOutdoorTool(tool)) {
+        engine.setOutdoorTool(tool);
+        syncOutdoorHud();
+      }
+    });
+  }
+
+  for (const btn of accessoryButtons) {
+    bindHudButton(btn, () => {
+      const acc = btn.dataset.accessory;
+      if (engine && acc && isAccessoryKind(acc)) {
+        engine.setOutdoorAccessory(acc);
+        syncOutdoorHud();
+      }
+    });
+  }
+
+  if (undoBtnEl instanceof HTMLButtonElement) {
+    bindHudButton(undoBtnEl, () => {
+      if (engine && !undoBtnEl.disabled) {
+        engine.undoOutdoor();
+        syncOutdoorHud();
+      }
     });
   }
 
@@ -178,6 +245,7 @@ function bindEvents(canvas: HTMLCanvasElement): void {
     if (!engine) return;
     const accepted = engine.handlePointerDown(toPointerPoint(event, canvas));
     if (accepted) {
+      syncOutdoorHud();
       try {
         canvas.setPointerCapture(event.pointerId);
       } catch {
@@ -194,6 +262,7 @@ function bindEvents(canvas: HTMLCanvasElement): void {
   canvas.addEventListener("pointerup", (event: PointerEvent) => {
     if (!engine) return;
     engine.handlePointerUp(toPointerPoint(event, canvas));
+    syncOutdoorHud();
     if (canvas.hasPointerCapture(event.pointerId)) {
       canvas.releasePointerCapture(event.pointerId);
     }

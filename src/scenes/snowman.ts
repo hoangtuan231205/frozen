@@ -1,3 +1,5 @@
+import type { PointerPoint } from "../engine/scene.ts";
+import type { SnowmanAccessories } from "./accessories.ts";
 import type { Snowball, SnowballScreen, SnowfieldBounds } from "./snowBall.ts";
 import { radiusNormToPx, snowballToScreen } from "./snowBall.ts";
 
@@ -18,6 +20,7 @@ export interface Snowman {
   baseNx: number;
   baseNy: number;
   readonly tiers: Snowball[];
+  readonly accessories: SnowmanAccessories;
   settleProgress: number;
 }
 
@@ -179,6 +182,30 @@ export function findStackTarget(
   }
 
   return bestBalanced ?? bestOffCenter;
+}
+
+/**
+ * Hit-tests assembled snowmen (any tier, topmost snowman first) for decorating or erasing.
+ */
+export function hitTestSnowman(
+  x: number,
+  y: number,
+  snowmen: readonly Snowman[],
+  bounds: SnowfieldBounds,
+  pointerType: PointerPoint["pointerType"],
+): Snowman | null {
+  const padding = pointerType === "touch" ? 10 : 4;
+  for (let i = snowmen.length - 1; i >= 0; i -= 1) {
+    const snowman = snowmen[i]!;
+    const tiers = snowmanTiersToScreen(snowman, bounds);
+    for (let t = tiers.length - 1; t >= 0; t -= 1) {
+      const tier = tiers[t]!;
+      if (Math.hypot(x - tier.x, y - tier.y) <= tier.radius + padding) {
+        return snowman;
+      }
+    }
+  }
+  return null;
 }
 
 /**

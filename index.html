@@ -38,6 +38,22 @@
       <button type="button" id="breath-btn" class="tool-btn">Hà hơi</button>
     </div>
 
+    <div id="accessory-hud" class="tool-hud tool-hud--sub" aria-label="Chọn phụ kiện" hidden>
+      <button type="button" class="tool-btn acc-btn" data-accessory="eyes" aria-pressed="false">Mắt</button>
+      <button type="button" class="tool-btn acc-btn" data-accessory="carrot" aria-pressed="false">Cà rốt</button>
+      <button type="button" class="tool-btn acc-btn" data-accessory="buttons" aria-pressed="false">Nút</button>
+      <button type="button" class="tool-btn acc-btn" data-accessory="scarf" aria-pressed="false">Khăn</button>
+      <button type="button" class="tool-btn acc-btn is-active" data-accessory="hat" aria-pressed="true">Mũ</button>
+    </div>
+
+    <div id="outdoor-hud" class="tool-hud" aria-label="Công cụ ngoài trời" hidden>
+      <button type="button" class="tool-btn outdoor-tool-btn is-active" data-tool="snow" aria-pressed="true">Tuyết</button>
+      <button type="button" class="tool-btn outdoor-tool-btn" data-tool="duck" aria-pressed="false">Khuôn vịt</button>
+      <button type="button" class="tool-btn outdoor-tool-btn" data-tool="accessory" aria-pressed="false">Phụ kiện</button>
+      <button type="button" class="tool-btn outdoor-tool-btn" data-tool="erase" aria-pressed="false">Xóa</button>
+      <button type="button" id="undo-btn" class="tool-btn" disabled>Hoàn tác</button>
+    </div>
+
     <div id="boot-error" class="boot-error" role="alert" hidden></div>
 
     <script type="module" src="/src/main.ts"></script>

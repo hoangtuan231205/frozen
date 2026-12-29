@@ -8,6 +8,7 @@ import {
   type SceneId,
   type Viewport,
 } from "./scene.ts";
+import type { AccessoryKind, OutdoorTool } from "../scenes/accessories.ts";
 import { IndoorScene } from "../scenes/indoor.ts";
 import { OutdoorScene } from "../scenes/outdoor.ts";
 
@@ -99,6 +100,33 @@ export class Engine {
     }
     this.indoor.triggerBreath();
     return true;
+  }
+
+  get outdoorTool(): OutdoorTool {
+    return this.outdoor.world.tool;
+  }
+
+  get outdoorAccessory(): AccessoryKind {
+    return this.outdoor.world.selectedAccessory;
+  }
+
+  get canUndoOutdoor(): boolean {
+    return this.outdoor.world.canUndo;
+  }
+
+  setOutdoorTool(tool: OutdoorTool): void {
+    this.outdoor.world.setTool(tool);
+  }
+
+  setOutdoorAccessory(kind: AccessoryKind): void {
+    this.outdoor.world.setSelectedAccessory(kind);
+  }
+
+  undoOutdoor(): boolean {
+    if (this._activeScene !== "outdoor") {
+      return false;
+    }
+    return this.outdoor.world.undo();
   }
 
   /** Computes clamped delta time in seconds from a requestAnimationFrame timestamp. */
