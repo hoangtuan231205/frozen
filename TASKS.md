@@ -136,3 +136,16 @@
   3. Chiều quay & texture quả cầu bám đúng vector di chuyển 2D `(dx, dy)` (đổi chiều khi kéo ngược/chéo, đứng yên thì dừng, không nhảy khi chạm lại/resize).
   4. Quả cầu tuyết hữu cơ theo Ảnh 2 (viền hơi méo ổn định theo seed, trắng đục mịn, không bóng nhựa, giữ bán kính logic cho vật lý).
   5. Thả quả lớn lên chồng hai quả nhỏ hoặc thả lệch tiếp xúc từ trên làm sụp chồng thực sự (không xuyên qua nhau, tách rơi nảy kèm bụi tuyết, bảo toàn số quả); thả ở khoảng trống không phá chồng khác.
+
+---
+
+### TASK-008 — Khuôn tuyết hình 💩
+- **Trạng thái:** `Review` *(nhánh `feat/task-008-snow-poop-mold`, baseline `5462441`)*
+- **Phạm vi file (`Locked Scope`):**
+  - `src/scenes/accessories.ts`, `src/scenes/accessories.test.ts`, `src/scenes/snowBall.ts` *(chỉ thêm chọn khuôn, không sửa vật lý cầu tuyết TASK-007)*
+  - `src/engine/app.ts`, `src/scenes/outdoor.ts`, `index.html`, `src/main.ts`, `src/styles.css`
+  - `TASKS.md`, `docs/handoffs/TASK-008-DEV.md`, `docs/handoffs/TASK-008-media/*`
+- **Tiêu chí nghiệm thu:**
+  1. Giữ nguyên khuôn vịt; chọn `Vịt` hoặc `💩` trong cùng công cụ khuôn, không thêm chế độ kéo/xếp.
+  2. Tạo hình 3 tầng xoắn thu nhỏ dần + chóp cong, mắt tròn & miệng cười dạng phù điêu trên tuyết; màu trắng đục, bóng xám nhẹ, viền hữu cơ (không dùng emoji màu nâu làm thành phẩm).
+  3. Bấm/chạm mặt tuyết để dập khuôn với hiệu ứng nén & bụi tuyết nhẹ như khuôn vịt; hỗ trợ Xóa, Undo, chuột và touch.

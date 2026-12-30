@@ -2,6 +2,8 @@ import type { SnowfieldBounds } from "./snowBall.ts";
 
 export type OutdoorTool = "snow" | "duck" | "accessory" | "erase";
 
+export type SnowMoldKind = "duck" | "poop";
+
 export type AccessoryKind = "eyes" | "carrot" | "buttons" | "scarf" | "hat" | "arms";
 
 export interface SnowmanAccessories {
@@ -15,10 +17,11 @@ export interface SnowmanAccessories {
 
 export interface SnowDuck {
   readonly id: number;
+  readonly kind?: SnowMoldKind;
   nx: number;
   ny: number;
   scaleNorm: number;
-  /** 0..0.45 = mold compressing snow, 0.45..1 = mold lifting off leaving snow duck. */
+  /** 0..0.45 = mold compressing snow, 0.45..1 = mold lifting off leaving molded snow sculpture. */
   moldProgress: number;
 }
 
@@ -36,6 +39,10 @@ export const MAX_SNOW_DUCKS = 16;
 
 export function isOutdoorTool(value: string): value is OutdoorTool {
   return value === "snow" || value === "duck" || value === "accessory" || value === "erase";
+}
+
+export function isSnowMoldKind(value: string): value is SnowMoldKind {
+  return value === "duck" || value === "poop";
 }
 
 export function isAccessoryKind(value: string): value is AccessoryKind {

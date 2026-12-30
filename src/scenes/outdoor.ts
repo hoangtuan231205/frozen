@@ -535,6 +535,153 @@ export class OutdoorScene implements Scene {
     ctx.restore();
   }
 
+  private renderSnowPoopSculpture(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    size: number,
+    seed: number,
+  ): void {
+    // Ground contact shadow (soft neutral gray)
+    ctx.fillStyle = "rgba(124, 126, 130, 0.22)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + size * 0.44, size * 0.72, size * 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pure matte opaque white snow with very soft neutral-gray shading (no brown emoji)
+    const bodyGrad = ctx.createRadialGradient(
+      x - size * 0.16,
+      y - size * 0.24,
+      size * 0.12,
+      x + size * 0.08,
+      y + size * 0.14,
+      size * 0.96,
+    );
+    bodyGrad.addColorStop(0.0, "#ffffff");
+    bodyGrad.addColorStop(0.66, "#f8f8f8");
+    bodyGrad.addColorStop(1.0, "#e5e5e5");
+
+    const drawOrganicTier = (
+      cx: number,
+      cy: number,
+      rx: number,
+      ry: number,
+      tierSeed: number,
+    ): void => {
+      const p1 = (tierSeed * 1.9 + 0.4) % (Math.PI * 2);
+      const p2 = (tierSeed * 3.1 + 1.2) % (Math.PI * 2);
+      const segs = 22;
+      ctx.beginPath();
+      for (let i = 0; i <= segs; i += 1) {
+        const theta = (i / segs) * Math.PI * 2;
+        const wobble = 1 + 0.032 * Math.sin(theta * 2 + p1) + 0.02 * Math.cos(theta * 3 + p2);
+        const px = cx + Math.cos(theta) * rx * wobble;
+        const py = cy + Math.sin(theta) * ry * wobble;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = bodyGrad;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(176, 178, 182, 0.5)";
+      ctx.lineWidth = 1.05;
+      ctx.stroke();
+    };
+
+    // Tier 1 (bottom widest swirl)
+    drawOrganicTier(x, y + size * 0.22, size * 0.62, size * 0.24, seed + 1);
+
+    // Soft crease shadow under Tier 2
+    ctx.fillStyle = "rgba(148, 150, 154, 0.18)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + size * 0.08, size * 0.46, size * 0.11, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tier 2 (middle tapering swirl)
+    drawOrganicTier(x, y - size * 0.02, size * 0.48, size * 0.21, seed + 2);
+
+    // Soft crease shadow under Tier 3
+    ctx.fillStyle = "rgba(148, 150, 154, 0.16)";
+    ctx.beginPath();
+    ctx.ellipse(x, y - size * 0.16, size * 0.31, size * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Tier 3 (upper swirl) + curved soft-serve tip
+    ctx.beginPath();
+    ctx.moveTo(x - size * 0.31, y - size * 0.22);
+    ctx.bezierCurveTo(
+      x - size * 0.34,
+      y - size * 0.44,
+      x - size * 0.08,
+      y - size * 0.48,
+      x + size * 0.02,
+      y - size * 0.62,
+    );
+    ctx.bezierCurveTo(
+      x + size * 0.12,
+      y - size * 0.72,
+      x + size * 0.22,
+      y - size * 0.54,
+      x + size * 0.18,
+      y - size * 0.42,
+    );
+    ctx.bezierCurveTo(
+      x + size * 0.33,
+      y - size * 0.36,
+      x + size * 0.34,
+      y - size * 0.16,
+      x + size * 0.22,
+      y - size * 0.14,
+    );
+    ctx.bezierCurveTo(
+      x + size * 0.06,
+      y - size * 0.1,
+      x - size * 0.24,
+      y - size * 0.1,
+      x - size * 0.31,
+      y - size * 0.22,
+    );
+    ctx.closePath();
+    ctx.fillStyle = bodyGrad;
+    ctx.fill();
+    ctx.strokeStyle = "rgba(176, 178, 182, 0.5)";
+    ctx.lineWidth = 1.05;
+    ctx.stroke();
+
+    // Sculpted snow-relief eyes (round dimples with subtle neutral-gray shadow & white lower rim)
+    const eyeR = Math.max(1.8, size * 0.068);
+    const eyeY = y - size * 0.02;
+    const eyeOffsetX = size * 0.15;
+    for (const sign of [-1, 1]) {
+      const ex = x + sign * eyeOffsetX;
+      ctx.fillStyle = "rgba(138, 140, 144, 0.54)";
+      ctx.beginPath();
+      ctx.arc(ex, eyeY, eyeR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.82)";
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(ex, eyeY + 0.5, eyeR * 0.85, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+    }
+
+    // Sculpted snow-relief smile arc
+    const mouthY = y + size * 0.1;
+    const mouthR = size * 0.13;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.82)";
+    ctx.lineWidth = Math.max(1.3, size * 0.052);
+    ctx.beginPath();
+    ctx.arc(x, mouthY - mouthR * 0.25 + 0.8, mouthR, 0.18 * Math.PI, 0.82 * Math.PI);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(138, 140, 144, 0.56)";
+    ctx.lineWidth = Math.max(1.2, size * 0.048);
+    ctx.beginPath();
+    ctx.arc(x, mouthY - mouthR * 0.25, mouthR, 0.18 * Math.PI, 0.82 * Math.PI);
+    ctx.stroke();
+  }
+
   private renderSnowDuck(
     ctx: CanvasRenderingContext2D,
     duck: SnowDuck,
@@ -542,76 +689,81 @@ export class OutdoorScene implements Scene {
   ): void {
     const { x, y, size } = duckToScreen(duck, bounds);
     const p = duck.moldProgress;
+    const isPoop = duck.kind === "poop";
 
     ctx.save();
 
-    // Snow duck emerges during compression (0.2 -> 0.55) and remains after mold lifts
+    // Molded snow sculpture emerges during compression (0.2 -> 0.55) and remains after mold lifts
     const duckAlpha = p < 0.2 ? 0 : Math.min(1, (p - 0.2) / 0.35);
     if (duckAlpha > 0) {
       ctx.globalAlpha = duckAlpha;
 
-      // Ground contact shadow
-      ctx.fillStyle = "rgba(74, 102, 138, 0.26)";
-      ctx.beginPath();
-      ctx.ellipse(x, y + size * 0.42, size * 0.72, size * 0.2, 0, 0, Math.PI * 2);
-      ctx.fill();
+      if (isPoop) {
+        this.renderSnowPoopSculpture(ctx, x, y, size, duck.id);
+      } else {
+        // Ground contact shadow
+        ctx.fillStyle = "rgba(74, 102, 138, 0.26)";
+        ctx.beginPath();
+        ctx.ellipse(x, y + size * 0.42, size * 0.72, size * 0.2, 0, 0, Math.PI * 2);
+        ctx.fill();
 
-      // Snow duck body
-      const bodyGrad = ctx.createRadialGradient(
-        x - size * 0.15,
-        y - size * 0.1,
-        size * 0.1,
-        x,
-        y,
-        size * 0.85,
-      );
-      bodyGrad.addColorStop(0.0, "#ffffff");
-      bodyGrad.addColorStop(0.7, "#eef5fc");
-      bodyGrad.addColorStop(1.0, "#c8dcf0");
-      ctx.fillStyle = bodyGrad;
+        // Snow duck body
+        const bodyGrad = ctx.createRadialGradient(
+          x - size * 0.15,
+          y - size * 0.1,
+          size * 0.1,
+          x,
+          y,
+          size * 0.85,
+        );
+        bodyGrad.addColorStop(0.0, "#ffffff");
+        bodyGrad.addColorStop(0.7, "#eef5fc");
+        bodyGrad.addColorStop(1.0, "#c8dcf0");
+        ctx.fillStyle = bodyGrad;
 
-      // Tail
-      ctx.beginPath();
-      ctx.moveTo(x - size * 0.48, y + size * 0.08);
-      ctx.lineTo(x - size * 0.82, y - size * 0.24);
-      ctx.lineTo(x - size * 0.28, y - size * 0.14);
-      ctx.closePath();
-      ctx.fill();
+        // Tail
+        ctx.beginPath();
+        ctx.moveTo(x - size * 0.48, y + size * 0.08);
+        ctx.lineTo(x - size * 0.82, y - size * 0.24);
+        ctx.lineTo(x - size * 0.28, y - size * 0.14);
+        ctx.closePath();
+        ctx.fill();
 
-      // Plump body oval
-      ctx.beginPath();
-      ctx.ellipse(x - size * 0.06, y + size * 0.08, size * 0.58, size * 0.38, 0, 0, Math.PI * 2);
-      ctx.fill();
+        // Plump body oval
+        ctx.beginPath();
+        ctx.ellipse(x - size * 0.06, y + size * 0.08, size * 0.58, size * 0.38, 0, 0, Math.PI * 2);
+        ctx.fill();
 
-      // Round head
-      const headX = x + size * 0.32;
-      const headY = y - size * 0.3;
-      const headR = size * 0.32;
-      ctx.beginPath();
-      ctx.arc(headX, headY, headR, 0, Math.PI * 2);
-      ctx.fill();
+        // Round head
+        const headX = x + size * 0.32;
+        const headY = y - size * 0.3;
+        const headR = size * 0.32;
+        ctx.beginPath();
+        ctx.arc(headX, headY, headR, 0, Math.PI * 2);
+        ctx.fill();
 
-      // Sculpted snow beak
-      ctx.fillStyle = "#d5e5f5";
-      ctx.beginPath();
-      ctx.moveTo(headX + headR * 0.78, headY - headR * 0.22);
-      ctx.lineTo(headX + headR * 1.5, headY + headR * 0.05);
-      ctx.lineTo(headX + headR * 0.78, headY + headR * 0.28);
-      ctx.closePath();
-      ctx.fill();
+        // Sculpted snow beak
+        ctx.fillStyle = "#d5e5f5";
+        ctx.beginPath();
+        ctx.moveTo(headX + headR * 0.78, headY - headR * 0.22);
+        ctx.lineTo(headX + headR * 1.5, headY + headR * 0.05);
+        ctx.lineTo(headX + headR * 0.78, headY + headR * 0.28);
+        ctx.closePath();
+        ctx.fill();
 
-      // Subtle sculpted eye dimple
-      ctx.fillStyle = "rgba(116, 144, 174, 0.75)";
-      ctx.beginPath();
-      ctx.arc(headX + headR * 0.26, headY - headR * 0.15, Math.max(1.5, size * 0.06), 0, Math.PI * 2);
-      ctx.fill();
+        // Subtle sculpted eye dimple
+        ctx.fillStyle = "rgba(116, 144, 174, 0.75)";
+        ctx.beginPath();
+        ctx.arc(headX + headR * 0.26, headY - headR * 0.15, Math.max(1.5, size * 0.06), 0, Math.PI * 2);
+        ctx.fill();
 
-      // Soft rim outline
-      ctx.strokeStyle = "rgba(186, 208, 232, 0.72)";
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.arc(headX, headY, headR, 0, Math.PI * 2);
-      ctx.stroke();
+        // Soft rim outline
+        ctx.strokeStyle = "rgba(186, 208, 232, 0.72)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(headX, headY, headR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
 
     // Translucent duck mold press & lift animation (0 -> 1)

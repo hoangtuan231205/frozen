@@ -9,6 +9,7 @@ import {
   type AccessoryKind,
   type OutdoorTool,
   type SnowDuck,
+  type SnowMoldKind,
 } from "./accessories.ts";
 import {
   canStackOn,
@@ -267,6 +268,7 @@ export class SnowballWorld {
   readonly surface: SnowSurface = new SnowSurface();
 
   private _tool: OutdoorTool = "snow";
+  private _selectedMold: SnowMoldKind = "duck";
   private _selectedAccessory: AccessoryKind = "hat";
   private readonly undoStack: WorldSnapshot[] = [];
 
@@ -285,6 +287,10 @@ export class SnowballWorld {
 
   get tool(): OutdoorTool {
     return this._tool;
+  }
+
+  get selectedMold(): SnowMoldKind {
+    return this._selectedMold;
   }
 
   get selectedAccessory(): AccessoryKind {
@@ -309,6 +315,10 @@ export class SnowballWorld {
     }
     this.activeToolAction = null;
     this._tool = tool;
+  }
+
+  setSelectedMold(kind: SnowMoldKind): void {
+    this._selectedMold = kind;
   }
 
   setSelectedAccessory(kind: AccessoryKind): void {
@@ -1126,6 +1136,7 @@ export class SnowballWorld {
         const ptr = clampPointerToSnowfield(point.x, point.y, bounds);
         this.ducks.push({
           id: this.nextDuckId++,
+          kind: this._selectedMold,
           nx: ptr.x / bounds.width,
           ny: (ptr.y - bounds.topY) / bounds.height,
           scaleNorm: DUCK_SCALE_NORM,

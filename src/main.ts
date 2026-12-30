@@ -7,17 +7,19 @@ import {
   type PointerPoint,
   type SceneId,
 } from "./engine/scene.ts";
-import { isAccessoryKind, isOutdoorTool } from "./scenes/accessories.ts";
+import { isAccessoryKind, isOutdoorTool, isSnowMoldKind } from "./scenes/accessories.ts";
 
 const canvasEl = document.getElementById("world-canvas");
 const sceneButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".scene-btn"));
 const indoorHudEl = document.getElementById("indoor-hud");
 const breathBtnEl = document.getElementById("breath-btn");
 const outdoorHudEl = document.getElementById("outdoor-hud");
+const moldHudEl = document.getElementById("mold-hud");
 const accessoryHudEl = document.getElementById("accessory-hud");
 const outdoorToolButtons = Array.from(
   document.querySelectorAll<HTMLButtonElement>(".outdoor-tool-btn"),
 );
+const moldButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".mold-btn"));
 const accessoryButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".acc-btn"));
 const undoBtnEl = document.getElementById("undo-btn");
 const bootErrorEl = document.getElementById("boot-error");
@@ -67,6 +69,15 @@ function syncOutdoorHud(): void {
   const activeTool = engine.outdoorTool;
   for (const btn of outdoorToolButtons) {
     const isActive = btn.dataset.tool === activeTool;
+    btn.classList.toggle("is-active", isActive);
+    btn.setAttribute("aria-pressed", String(isActive));
+  }
+  if (moldHudEl) {
+    moldHudEl.hidden = !isOutdoor || activeTool !== "duck";
+  }
+  const activeMold = engine.outdoorMold;
+  for (const btn of moldButtons) {
+    const isActive = btn.dataset.mold === activeMold;
     btn.classList.toggle("is-active", isActive);
     btn.setAttribute("aria-pressed", String(isActive));
   }
@@ -217,6 +228,16 @@ function bindEvents(canvas: HTMLCanvasElement): void {
       const tool = btn.dataset.tool;
       if (engine && tool && isOutdoorTool(tool)) {
         engine.setOutdoorTool(tool);
+        syncOutdoorHud();
+      }
+    });
+  }
+
+  for (const btn of moldButtons) {
+    bindHudButton(btn, () => {
+      const mold = btn.dataset.mold;
+      if (engine && mold && isSnowMoldKind(mold)) {
+        engine.setOutdoorMold(mold);
         syncOutdoorHud();
       }
     });

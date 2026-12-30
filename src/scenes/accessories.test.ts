@@ -317,3 +317,79 @@ test("pointercancel rolls back tracks on cancelled roll and leaves no mutations 
   assert.equal(world.snowmen.length, 1);
   assert.equal(world.undoDepth, depthBefore);
 });
+
+test("TASK-008: snow poop mold shares mold tool with duck, emits dust, supports erase, Undo, cancel, and scene/resize persistence", () => {
+  const engine = new Engine(1280, 720, 1);
+  engine.setScene("outdoor");
+  const vp = engine.viewport;
+  const bounds = computeSnowfieldBounds(vp);
+  const world = engine.outdoor.world;
+
+  // Select mold tool ("duck") and stamp 1 duck + 1 snow poop
+  engine.setOutdoorTool("duck");
+  assert.equal(engine.outdoorMold, "duck");
+
+  engine.handlePointerDown(pt(360, 580, 1, "mouse"));
+  engine.handlePointerUp(pt(360, 580, 1, "mouse"));
+  assert.equal(world.ducks.length, 1);
+  assert.equal(world.ducks[0]!.kind, "duck");
+
+  // Switch mold shape to "poop" inside the same mold tool
+  engine.setOutdoorMold("poop");
+  assert.equal(engine.outdoorMold, "poop");
+
+  // Tapping sky stamps nothing
+  engine.handlePointerDown(pt(520, 120, 2, "touch"));
+  engine.handlePointerUp(pt(520, 120, 2, "touch"));
+  assert.equal(world.ducks.length, 1);
+
+  // Cancelled tap on snowfield stamps nothing and does not push Undo
+  const depthBeforeCancel = world.undoDepth;
+  engine.handlePointerDown(pt(520, 580, 3, "touch"));
+  engine.handlePointerCancel(3);
+  assert.equal(world.ducks.length, 1);
+  assert.equal(world.undoDepth, depthBeforeCancel);
+
+  // Valid touch tap on snowfield stamps snow poop with compress-lift animation & dust
+  const dustBefore = world.dust.length;
+  engine.handlePointerDown(pt(520, 580, 4, "touch"));
+  engine.handlePointerUp(pt(520, 580, 4, "touch"));
+  assert.equal(world.ducks.length, 2);
+  assert.equal(world.ducks[1]!.kind, "poop");
+  assert.equal(world.ducks[1]!.moldProgress, 0);
+  assert.ok(world.dust.length > dustBefore, "stamping poop mold must emit light snow dust");
+  assert.equal(world.totalSnowballCount, 0, "stamping mold must not roll snowballs");
+
+  // Advance animation -> settles at 1
+  for (let i = 0; i < 15; i += 1) {
+    engine.update(DUCK_MOLD_DURATION_SEC / 10);
+  }
+  assert.equal(world.ducks[1]!.moldProgress, 1);
+
+  // Resize & scene switch preserve both duck and snow poop
+  engine.resize(390, 844, 2);
+  engine.setScene("indoor");
+  engine.update(0.05);
+  engine.setScene("outdoor");
+  engine.resize(1280, 720, 1);
+  assert.equal(world.ducks.length, 2);
+  assert.equal(world.ducks[0]!.kind, "duck");
+  assert.equal(world.ducks[1]!.kind, "poop");
+
+  // Erase snow poop, then Undo -> restores snow poop with kind === "poop"
+  const poopScreen = duckToScreen(world.ducks[1]!, bounds);
+  engine.setOutdoorTool("erase");
+  engine.handlePointerDown(pt(poopScreen.x, poopScreen.y, 5, "mouse"));
+  engine.handlePointerUp(pt(poopScreen.x, poopScreen.y, 5, "mouse"));
+  assert.equal(world.ducks.length, 1);
+  assert.equal(world.ducks[0]!.kind, "duck");
+
+  assert.equal(engine.undoOutdoor(), true);
+  assert.equal(world.ducks.length, 2);
+  assert.equal(world.ducks[1]!.kind, "poop");
+
+  // Undo again -> removes snow poop, leaving only duck
+  assert.equal(engine.undoOutdoor(), true);
+  assert.equal(world.ducks.length, 1);
+  assert.equal(world.ducks[0]!.kind, "duck");
+});

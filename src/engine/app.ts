@@ -8,7 +8,7 @@ import {
   type SceneId,
   type Viewport,
 } from "./scene.ts";
-import type { AccessoryKind, OutdoorTool } from "../scenes/accessories.ts";
+import type { AccessoryKind, OutdoorTool, SnowMoldKind } from "../scenes/accessories.ts";
 import { IndoorScene } from "../scenes/indoor.ts";
 import { OutdoorScene } from "../scenes/outdoor.ts";
 
@@ -106,6 +106,10 @@ export class Engine {
     return this.outdoor.world.tool;
   }
 
+  get outdoorMold(): SnowMoldKind {
+    return this.outdoor.world.selectedMold;
+  }
+
   get outdoorAccessory(): AccessoryKind {
     return this.outdoor.world.selectedAccessory;
   }
@@ -116,6 +120,10 @@ export class Engine {
 
   setOutdoorTool(tool: OutdoorTool): void {
     this.outdoor.world.setTool(tool);
+  }
+
+  setOutdoorMold(kind: SnowMoldKind): void {
+    this.outdoor.world.setSelectedMold(kind);
   }
 
   setOutdoorAccessory(kind: AccessoryKind): void {

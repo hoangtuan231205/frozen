@@ -53,6 +53,21 @@
       </button>
     </div>
 
+    <div id="mold-hud" class="tool-hud tool-hud--sub" aria-label="Chọn khuôn tuyết" hidden>
+      <button type="button" class="tool-btn mold-btn is-active" data-mold="duck" aria-pressed="true" aria-label="Khuôn vịt">
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 15c0-2.5 2-4 5-4h2a3 3 0 1 1 3-3l2 1-2 1c0 4-2 6-6 6H7a2 2 0 0 1-2-1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+        </svg>
+        <span class="hud-label">Vịt</span>
+      </button>
+      <button type="button" class="tool-btn mold-btn" data-mold="poop" aria-pressed="false" aria-label="Khuôn tuyết xoắn">
+        <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 4.5c1.8 1.4 1.6 3.2.6 4.2 2.4.4 3.8 1.7 3.8 3.3 1.7.6 2.8 1.9 2.8 3.5 0 2.2-2.8 3.5-7.2 3.5s-7.2-1.3-7.2-3.5c0-1.6 1.1-2.9 2.8-3.5 0-1.6 1.4-2.9 3.8-3.3-.6-1.2-.2-2.9.6-4.2z" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" />
+        </svg>
+        <span class="hud-label">💩</span>
+      </button>
+    </div>
+
     <div id="accessory-hud" class="tool-hud tool-hud--sub" aria-label="Chọn phụ kiện" hidden>
       <button type="button" class="tool-btn acc-btn" data-accessory="eyes" aria-pressed="false" aria-label="Mắt">
         <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -105,11 +120,11 @@
         </svg>
         <span class="hud-label">Tuyết</span>
       </button>
-      <button type="button" class="tool-btn outdoor-tool-btn" data-tool="duck" aria-pressed="false" aria-label="Khuôn vịt">
+      <button type="button" class="tool-btn outdoor-tool-btn" data-tool="duck" aria-pressed="false" aria-label="Khuôn tuyết">
         <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
           <path d="M5 15c0-2.5 2-4 5-4h2a3 3 0 1 1 3-3l2 1-2 1c0 4-2 6-6 6H7a2 2 0 0 1-2-1z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
         </svg>
-        <span class="hud-label">Vịt</span>
+        <span class="hud-label">Khuôn</span>
       </button>
       <button type="button" class="tool-btn outdoor-tool-btn" data-tool="accessory" aria-pressed="false" aria-label="Phụ kiện">
         <svg class="hud-icon" viewBox="0 0 24 24" aria-hidden="true">
