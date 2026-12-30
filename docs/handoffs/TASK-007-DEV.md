@@ -1,11 +1,30 @@
-# TASK-007 — DEV Handoff (Snow Physics & Organic Snowball — Round 4 Remediation)
+# TASK-007 — DEV Handoff (Snow Physics & Organic Snowball — Round 5 Boundary + Obstacle Fix)
 
-- **Trạng thái:** `Review` *(chờ Codex review Round 4 / Project Owner phê duyệt)*
+- **Trạng thái:** `Review` *(chờ Codex review Round 5 / Project Owner phê duyệt)*
 - **Nhánh Git:** `feat/task-007-snow-physics-organic`
 - **BASE SHA:** `fc7bccb5e9797a86f02a3d547f7cb7863f934f7f` (`fc7bccb`, ngay trên MVP `TASK-006` `57b849c` + `README.md`/`TASKS.md`)
-- **R3 REVIEWED SHA:** `947600ae6fc8a8f7f652c7c1da1c196c3149785e` (`947600a`)
-- **R4 CODE HEAD SHA:** `10eda87d82e687aafe0d89b97fb2c96aa3e9f838` (`10eda87`)
+- **R4 REVIEWED SHA:** `10eda87d82e687aafe0d89b97fb2c96aa3e9f838` (`10eda87`)
+- **R5 CODE HEAD SHA:** `1741c9d5f32abaddc9dfc797b4b787d218dce18d` (`1741c9d`)
 - **Stack & Dependency:** TypeScript (strict) + Vite + HTML/CSS + Canvas 2D — **0 runtime dependencies**, không thêm package mới.
+
+---
+
+## 0. Bản sửa duy nhất cho lỗi FAIL của Round 4 (Round 5 — `1741c9d`)
+
+- **Nguyên nhân gốc tại `10eda87`:** Khi quả cầu đang trượt tiếp tuyến quanh chân chồng người tuyết chạm tới biên dưới sân tuyết (`maxY = bottomY - radius * 0.55`), `clampToSnowfieldNorm()` sau bước va chạm đẩy `y` ngược lên `maxY` trong khi giữ `x` đã đi ngang sang trái, ép quả cầu lấn vào chân vật cản.
+- **Giải pháp trong `advanceSweptGroundRoll()` (`src/scenes/snowBall.ts`):**
+  - Đưa đồng thời 4 biên sân tuyết (`minX`, `maxX`, `minY`, `maxY`) vào vòng lặp chiếu tiếp tuyến (3 pass) và kiểm tra kẹt góc (`blockedByCorner`) cùng với toàn bộ vật cản tròn.
+  - Tính nghiệm va chạm quét `tHit` đồng thời với cả vật cản tròn và 4 biên sân tuyết nên `(nextX, nextY)` thỏa mãn cả hai ràng buộc cùng lúc — không còn clamp hậu kỳ làm lấn vào vật cản.
+  - Thêm invariant guard từ chối bất kỳ bước nào vi phạm khoảng cách vật cản, và kiểm tra `grownClamped` để việc tăng bán kính (làm thu hẹp biên sân) không bao giờ đẩy quả cầu lấn vào vật cản. Khi kẹt góc giữa biên và vật cản, dừng hẳn tại vị trí hợp lệ cuối cùng (`0` teleport, `0` tăng bán kính, `0` quay, `0` đào rãnh).
+- **Regression test mới (`src/scenes/snowman.test.ts`):**
+  - Tái hiện đúng ca Codex: `1280×720`, chồng `24→18` đáy `(560,600)`, quả `r=48` tại `(920,600)`, kéo `x` từ `919` xuống `558` và tiếp tới `400` từng `1px` với `y = 600 + 25*(920-x)/520`, kéo ngược lại rồi thả — kiểm tra `dist >= base.r + ball.r`, không teleport, không tăng trưởng/quay/rãnh khi kẹt, không hiện preview và không phá chồng.
+  - Kiểm tra thêm biên đối diện (trái → phải) và mobile dọc `390×844` / ngang `844×390` (DPR 2).
+- **Kết quả kiểm thử Round 5:**
+  - `npm run typecheck`: **PASS**
+  - `npm test`: **PASS** (`53/53` test, `0` fail)
+  - `npm run build`: **PASS** (`365ms`)
+  - Edge headless CDP (`1280×720`, `vite preview`, chuỗi kéo nêm Codex `920 → 400`): **PASS** (`hasStackBtn: false`, `0` console error, `0` exception).
+  - Thiết bị vật lý (điện thoại thật / chuột phần cứng): **NOT VERIFIED**.
 
 ---
 
