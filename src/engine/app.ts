@@ -83,6 +83,7 @@ export class Engine {
     if (this._pointer.active && this._pointer.pointerId !== null) {
       this.handlePointerCancel(this._pointer.pointerId);
     }
+    this.outdoor.world.clearAccessoryPreview();
     this._activeScene = scene;
     this._transitionProgress = 0;
     return true;
@@ -189,6 +190,16 @@ export class Engine {
 
     this.currentScene().onPointerDown(point, this._viewport);
     return true;
+  }
+
+  handlePointerHover(point: PointerPoint): void {
+    if (this._activeScene === "outdoor" && !this._pointer.active) {
+      this.outdoor.world.updateAccessoryPreview(point, this._viewport);
+    }
+  }
+
+  clearPointerHover(): void {
+    this.outdoor.world.clearAccessoryPreview();
   }
 
   handlePointerMove(point: PointerPoint): boolean {

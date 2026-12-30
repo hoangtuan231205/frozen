@@ -6,14 +6,33 @@ export type SnowMoldKind = "duck" | "poop";
 
 export type AccessoryKind = "eyes" | "carrot" | "buttons" | "scarf" | "hat" | "arms";
 
-export interface SnowmanAccessories {
-  eyes: boolean;
-  carrot: boolean;
-  buttons: boolean;
-  scarf: boolean;
-  hat: boolean;
-  arms: boolean;
+export type AccessoryHostKind = "ball" | "mold";
+
+export interface PlacedAccessory {
+  readonly id: number;
+  readonly kind: AccessoryKind;
+  readonly hostKind: AccessoryHostKind;
+  /** Snowball ID (loose, stacked tier, or falling) or SnowDuck/mold ID. */
+  readonly hostId: number;
+  /** Offset from host center normalized by host radius/size so resize/rotation stays exact. */
+  readonly relX: number;
+  readonly relY: number;
+  /** Orientation sign (+1 right, -1 left) for directional accessories like twig arms & carrot. */
+  readonly flipX: 1 | -1;
 }
+
+export interface AccessoryPreview {
+  readonly kind: AccessoryKind;
+  readonly hostKind: AccessoryHostKind;
+  readonly hostId: number;
+  readonly x: number;
+  readonly y: number;
+  readonly scale: number;
+  readonly flipX: 1 | -1;
+}
+
+/** High safety ceiling solely to protect Canvas 2D frame rate/memory; no per-type or per-tier caps. */
+export const MAX_PLACED_ACCESSORIES = 200;
 
 export interface SnowDuck {
   readonly id: number;
@@ -54,28 +73,6 @@ export function isAccessoryKind(value: string): value is AccessoryKind {
     value === "hat" ||
     value === "arms"
   );
-}
-
-export function createEmptyAccessories(): SnowmanAccessories {
-  return {
-    eyes: false,
-    carrot: false,
-    buttons: false,
-    scarf: false,
-    hat: false,
-    arms: false,
-  };
-}
-
-export function cloneAccessories(src: SnowmanAccessories): SnowmanAccessories {
-  return {
-    eyes: src.eyes,
-    carrot: src.carrot,
-    buttons: src.buttons,
-    scarf: src.scarf,
-    hat: src.hat,
-    arms: src.arms,
-  };
 }
 
 export function duckSizePx(scaleNorm: number, bounds: SnowfieldBounds): number {

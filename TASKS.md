@@ -149,3 +149,18 @@
   1. Giữ nguyên khuôn vịt; chọn `Vịt` hoặc `💩` trong cùng công cụ khuôn, không thêm chế độ kéo/xếp.
   2. Tạo hình 3 tầng xoắn thu nhỏ dần + chóp cong, mắt tròn & miệng cười dạng phù điêu trên tuyết; màu trắng đục, bóng xám nhẹ, viền hữu cơ (không dùng emoji màu nâu làm thành phẩm).
   3. Bấm/chạm mặt tuyết để dập khuôn với hiệu ứng nén & bụi tuyết nhẹ như khuôn vịt; hỗ trợ Xóa, Undo, chuột và touch.
+
+---
+
+### TASK-009 — Trang trí phụ kiện tự do trên mọi cầu tuyết & khuôn
+- **Trạng thái:** `Review` *(nhánh `feat/task-009-free-accessories`, baseline `521f059`)*
+- **Phạm vi file (`Locked Scope`):**
+  - `src/scenes/accessories.ts`, `src/scenes/accessories.test.ts`, `src/scenes/snowman.ts`
+  - `src/scenes/snowBall.ts` *(chỉ phần phụ kiện, preview, Xóa & Undo — không sửa vật lý TASK-007)*
+  - `src/engine/app.ts`, `src/main.ts`, `src/scenes/outdoor.ts`
+  - `TASKS.md`, `docs/handoffs/TASK-009-DEV.md`, `docs/handoffs/TASK-009-media/*`
+- **Tiêu chí nghiệm thu:**
+  1. Gắn phụ kiện tự do tại vị trí bấm/chạm trên mọi quả cầu tuyết (rời, các tầng người tuyết) và mọi khuôn (vịt, 💩), có preview trước khi đặt; mũ thu nhỏ hợp tỷ lệ khuôn; cúc gắn được cả tầng giữa & tầng dưới.
+  2. Không giới hạn số lượng theo loại hay theo tầng; mỗi lượt đặt tạo 1 `PlacedAccessory` độc lập không ghi đè phụ kiện cũ.
+  3. Lưu `hostKind` + `hostId` + `(relX, relY)` nên phụ kiện bám đúng đối tượng khi di chuyển, resize/xoay và khi chồng sụp.
+  4. Xóa từng phụ kiện riêng hoặc xóa đối tượng chủ kéo theo phụ kiện, Undo khôi phục đầy đủ; `pointercancel` không đặt phụ kiện.

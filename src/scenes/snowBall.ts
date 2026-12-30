@@ -1,13 +1,15 @@
 import type { PointerPoint, Viewport } from "../engine/scene.ts";
 import {
-  cloneAccessories,
-  createEmptyAccessories,
   DUCK_MOLD_DURATION_SEC,
   DUCK_SCALE_NORM,
   duckToScreen,
+  MAX_PLACED_ACCESSORIES,
   MAX_SNOW_DUCKS,
+  type AccessoryHostKind,
   type AccessoryKind,
+  type AccessoryPreview,
   type OutdoorTool,
+  type PlacedAccessory,
   type SnowDuck,
   type SnowMoldKind,
 } from "./accessories.ts";
@@ -200,6 +202,7 @@ interface WorldSnapshot {
   readonly balls: Snowball[];
   readonly snowmen: Snowman[];
   readonly ducks: SnowDuck[];
+  readonly placedAccessories: PlacedAccessory[];
   readonly fallingBalls: FallingBall[];
   readonly tracks: SnowTrackSegment[];
   readonly surfaceState: { readonly depth: Float32Array; readonly ambientDepth: number };
@@ -261,6 +264,7 @@ export class SnowballWorld {
   readonly balls: Snowball[] = [];
   readonly snowmen: Snowman[] = [];
   readonly ducks: SnowDuck[] = [];
+  readonly placedAccessories: PlacedAccessory[] = [];
   readonly fallingBalls: FallingBall[] = [];
   readonly tracks: SnowTrackSegment[] = [];
   readonly puffs: RollPuff[] = [];
@@ -275,14 +279,20 @@ export class SnowballWorld {
   private nextBallId = 1;
   private nextSnowmanId = 1;
   private nextDuckId = 1;
+  private nextAccessoryId = 1;
   private dustSeed = 1;
   private activeRoll: ActiveRoll | null = null;
   private activeDrag: ActiveDrag | null = null;
   private activeToolAction: ActiveToolAction | null = null;
   private _stackPreview: StackPreview | null = null;
+  private _accessoryPreview: AccessoryPreview | null = null;
 
   get stackPreview(): StackPreview | null {
     return this._stackPreview;
+  }
+
+  get accessoryPreview(): AccessoryPreview | null {
+    return this._accessoryPreview;
   }
 
   get tool(): OutdoorTool {
@@ -314,6 +324,7 @@ export class SnowballWorld {
       this.onPointerCancel(this.activeDrag.pointerId);
     }
     this.activeToolAction = null;
+    this._accessoryPreview = null;
     this._tool = tool;
   }
 
@@ -323,6 +334,9 @@ export class SnowballWorld {
 
   setSelectedAccessory(kind: AccessoryKind): void {
     this._selectedAccessory = kind;
+    if (this._accessoryPreview) {
+      this._accessoryPreview = { ...this._accessoryPreview, kind };
+    }
   }
 
   private captureSnapshot(): WorldSnapshot {
@@ -333,10 +347,10 @@ export class SnowballWorld {
         baseNx: m.baseNx,
         baseNy: m.baseNy,
         tiers: m.tiers.map((t) => ({ ...t })),
-        accessories: cloneAccessories(m.accessories),
         settleProgress: 1,
       })),
       ducks: this.ducks.map((d) => ({ ...d, moldProgress: 1 })),
+      placedAccessories: this.placedAccessories.map((a) => ({ ...a })),
       fallingBalls: this.fallingBalls.map((f) => ({
         ...f,
         ball: { ...f.ball },
@@ -353,7 +367,7 @@ export class SnowballWorld {
     }
   }
 
-  /** Restores the last completed action (including fallingBalls & snow surface) without duplicating or losing snowballs. */
+  /** Restores the last completed action (including fallingBalls, placedAccessories & snow surface) without duplicating or losing snowballs. */
   undo(): boolean {
     const prev = this.undoStack.pop();
     if (!prev) return false;
@@ -361,6 +375,8 @@ export class SnowballWorld {
     this.activeRoll = null;
     this.activeDrag = null;
     this.activeToolAction = null;
+    this._stackPreview = null;
+    this._accessoryPreview = null;
     this.puffs.length = 0;
 
     this.balls.length = 0;
@@ -371,6 +387,9 @@ export class SnowballWorld {
 
     this.ducks.length = 0;
     this.ducks.push(...prev.ducks);
+
+    this.placedAccessories.length = 0;
+    this.placedAccessories.push(...prev.placedAccessories);
 
     this.fallingBalls.length = 0;
     this.fallingBalls.push(...prev.fallingBalls);
@@ -445,6 +464,193 @@ export class SnowballWorld {
     return null;
   }
 
+  private findAccessoryHost(
+    x: number,
+    y: number,
+    bounds: SnowfieldBounds,
+    pointerType: PointerPoint["pointerType"],
+    kind: AccessoryKind,
+  ): {
+    hostKind: AccessoryHostKind;
+    hostId: number;
+    hostX: number;
+    hostY: number;
+    scale: number;
+    relX: number;
+    relY: number;
+    flipX: 1 | -1;
+  } | null {
+    const pad = pointerType === "touch" ? 14 : 8;
+    const reachFactor = kind === "hat" || kind === "arms" ? 1.25 : 1.08;
+
+    const buildHit = (
+      hostKind: AccessoryHostKind,
+      hostId: number,
+      hostX: number,
+      hostY: number,
+      scale: number,
+    ) => {
+      const safeScale = Math.max(8, scale);
+      const relX = Math.max(-1.35, Math.min(1.35, (x - hostX) / safeScale));
+      const relY = Math.max(-1.35, Math.min(1.35, (y - hostY) / safeScale));
+      const flipX: 1 | -1 = relX < -0.05 ? -1 : 1;
+      return { hostKind, hostId, hostX, hostY, scale: safeScale, relX, relY, flipX };
+    };
+
+    // 1. Loose snowballs (topmost first)
+    for (let i = this.balls.length - 1; i >= 0; i -= 1) {
+      const ball = this.balls[i]!;
+      const s = snowballToScreen(ball, bounds);
+      if (Math.hypot(x - s.x, y - s.y) <= s.radius * reachFactor + pad) {
+        return buildHit("ball", ball.id, s.x, s.y, s.radius);
+      }
+    }
+
+    // 2. Assembled snowmen (topmost snowman first, closest tier within reach)
+    for (let i = this.snowmen.length - 1; i >= 0; i -= 1) {
+      const snowman = this.snowmen[i]!;
+      const tiers = snowmanTiersToScreen(snowman, bounds);
+      let bestTier: (typeof tiers)[number] | null = null;
+      let bestDist = Number.POSITIVE_INFINITY;
+      for (let t = tiers.length - 1; t >= 0; t -= 1) {
+        const tier = tiers[t]!;
+        const d = Math.hypot(x - tier.x, y - tier.y);
+        if (d <= tier.radius * reachFactor + pad && d < bestDist) {
+          bestDist = d;
+          bestTier = tier;
+        }
+      }
+      if (bestTier) {
+        return buildHit("ball", bestTier.ball.id, bestTier.x, bestTier.y, bestTier.radius);
+      }
+    }
+
+    // 3. Molded snow sculptures (duck & poop, topmost first)
+    for (let i = this.ducks.length - 1; i >= 0; i -= 1) {
+      const duck = this.ducks[i]!;
+      const s = duckToScreen(duck, bounds);
+      if (Math.hypot(x - s.x, y - s.y) <= s.size * (kind === "hat" ? 1.12 : 0.95) + pad) {
+        return buildHit("mold", duck.id, s.x, s.y, s.size);
+      }
+    }
+
+    return null;
+  }
+
+  resolveAccessoryScreen(
+    acc: PlacedAccessory,
+    bounds: SnowfieldBounds,
+  ): { x: number; y: number; scale: number } | null {
+    if (acc.hostKind === "mold") {
+      const duck = this.ducks.find((d) => d.id === acc.hostId);
+      if (!duck) return null;
+      const s = duckToScreen(duck, bounds);
+      return {
+        x: s.x + acc.relX * s.size,
+        y: s.y + acc.relY * s.size,
+        scale: s.size,
+      };
+    }
+
+    // Ball host: loose ball, stacked snowman tier, OR falling ball during collapse!
+    const loose = this.balls.find((b) => b.id === acc.hostId);
+    if (loose) {
+      const s = snowballToScreen(loose, bounds, this.draggingBallId === loose.id);
+      return {
+        x: s.x + acc.relX * s.radius,
+        y: s.y + acc.relY * s.radius,
+        scale: s.radius,
+      };
+    }
+
+    for (const snowman of this.snowmen) {
+      const tiers = snowmanTiersToScreen(snowman, bounds);
+      for (const tier of tiers) {
+        if (tier.ball.id === acc.hostId) {
+          return {
+            x: tier.x + acc.relX * tier.radius,
+            y: tier.y + acc.relY * tier.radius,
+            scale: tier.radius,
+          };
+        }
+      }
+    }
+
+    const falling = this.fallingBalls.find((f) => f.ball.id === acc.hostId);
+    if (falling) {
+      const fx = falling.nx * bounds.width;
+      const fy = falling.yRatio * bounds.bottomY;
+      const fr = radiusNormToPx(falling.ball.radiusNorm, bounds);
+      return {
+        x: fx + acc.relX * fr,
+        y: fy + acc.relY * fr,
+        scale: fr,
+      };
+    }
+
+    return null;
+  }
+
+  private hitTestPlacedAccessory(
+    x: number,
+    y: number,
+    bounds: SnowfieldBounds,
+    pointerType: PointerPoint["pointerType"],
+  ): PlacedAccessory | null {
+    const pad = pointerType === "touch" ? 10 : 5;
+    for (let i = this.placedAccessories.length - 1; i >= 0; i -= 1) {
+      const acc = this.placedAccessories[i]!;
+      const pos = this.resolveAccessoryScreen(acc, bounds);
+      if (!pos) continue;
+      const hitR = Math.max(10, pos.scale * 0.32) + pad;
+      if (Math.hypot(x - pos.x, y - pos.y) <= hitR) {
+        return acc;
+      }
+    }
+    return null;
+  }
+
+  private removeAccessoriesForHosts(hostKind: AccessoryHostKind, hostIds: ReadonlySet<number>): void {
+    for (let i = this.placedAccessories.length - 1; i >= 0; i -= 1) {
+      const acc = this.placedAccessories[i]!;
+      if (acc.hostKind === hostKind && hostIds.has(acc.hostId)) {
+        this.placedAccessories.splice(i, 1);
+      }
+    }
+  }
+
+  updateAccessoryPreview(point: PointerPoint, viewport: Viewport): void {
+    if (this._tool !== "accessory") {
+      this._accessoryPreview = null;
+      return;
+    }
+    const bounds = computeSnowfieldBounds(viewport);
+    const host = this.findAccessoryHost(
+      point.x,
+      point.y,
+      bounds,
+      point.pointerType,
+      this._selectedAccessory,
+    );
+    if (!host) {
+      this._accessoryPreview = null;
+      return;
+    }
+    this._accessoryPreview = {
+      kind: this._selectedAccessory,
+      hostKind: host.hostKind,
+      hostId: host.hostId,
+      x: host.hostX + host.relX * host.scale,
+      y: host.hostY + host.relY * host.scale,
+      scale: host.scale,
+      flipX: host.flipX,
+    };
+  }
+
+  clearAccessoryPreview(): void {
+    this._accessoryPreview = null;
+  }
+
   onPointerDown(point: PointerPoint, viewport: Viewport): void {
     if (this.activeRoll !== null || this.activeDrag !== null || this.activeToolAction !== null) {
       return;
@@ -458,6 +664,9 @@ export class SnowballWorld {
         pointerId: point.pointerId,
         tool: this._tool,
       };
+      if (this._tool === "accessory") {
+        this.updateAccessoryPreview(point, viewport);
+      }
       return;
     }
 
@@ -844,6 +1053,13 @@ export class SnowballWorld {
   }
 
   onPointerMove(point: PointerPoint, viewport: Viewport): void {
+    if (this.activeToolAction && this.activeToolAction.pointerId === point.pointerId) {
+      if (this.activeToolAction.tool === "accessory") {
+        this.updateAccessoryPreview(point, viewport);
+      }
+      return;
+    }
+
     const bounds = computeSnowfieldBounds(viewport);
 
     if (this.activeDrag && this.activeDrag.pointerId === point.pointerId) {
@@ -1147,24 +1363,57 @@ export class SnowballWorld {
       }
 
       if (action.tool === "accessory") {
-        const snowman = hitTestSnowman(point.x, point.y, this.snowmen, bounds, point.pointerType);
-        if (!snowman || snowman.accessories[this._selectedAccessory]) {
+        this._accessoryPreview = null;
+        if (this.placedAccessories.length >= MAX_PLACED_ACCESSORIES) {
+          return;
+        }
+        const host = this.findAccessoryHost(
+          point.x,
+          point.y,
+          bounds,
+          point.pointerType,
+          this._selectedAccessory,
+        );
+        if (!host) {
           return;
         }
         this.pushSnapshot(this.captureSnapshot());
-        snowman.accessories[this._selectedAccessory] = true;
-        const tiers = snowmanTiersToScreen(snowman, bounds);
-        const top = tiers[tiers.length - 1];
-        if (top) {
-          this.emitDust(top.x, top.y, bounds, 6);
-        }
+        this.placedAccessories.push({
+          id: this.nextAccessoryId++,
+          kind: this._selectedAccessory,
+          hostKind: host.hostKind,
+          hostId: host.hostId,
+          relX: host.relX,
+          relY: host.relY,
+          flipX: host.flipX,
+        });
+        this.emitDust(
+          host.hostX + host.relX * host.scale,
+          host.hostY + host.relY * host.scale,
+          bounds,
+          5,
+        );
         return;
       }
 
       if (action.tool === "erase") {
+        // 1. Erase individual placed accessory first
+        const acc = this.hitTestPlacedAccessory(point.x, point.y, bounds, point.pointerType);
+        if (acc) {
+          const pos = this.resolveAccessoryScreen(acc, bounds);
+          this.pushSnapshot(this.captureSnapshot());
+          const idx = this.placedAccessories.indexOf(acc);
+          if (idx >= 0) this.placedAccessories.splice(idx, 1);
+          if (pos) this.emitDust(pos.x, pos.y, bounds, 6);
+          return;
+        }
+
+        // 2. Erase snowman and cascade-remove all accessories attached to its tiers
         const snowman = hitTestSnowman(point.x, point.y, this.snowmen, bounds, point.pointerType);
         if (snowman) {
           this.pushSnapshot(this.captureSnapshot());
+          const tierIds = new Set(snowman.tiers.map((t) => t.id));
+          this.removeAccessoriesForHosts("ball", tierIds);
           const idx = this.snowmen.indexOf(snowman);
           if (idx >= 0) this.snowmen.splice(idx, 1);
           const tiers = snowmanTiersToScreen(snowman, bounds);
@@ -1173,9 +1422,11 @@ export class SnowballWorld {
           return;
         }
 
+        // 3. Erase mold (duck or poop) and cascade-remove its attached accessories
         const duck = this.hitTestDuck(point.x, point.y, bounds, point.pointerType);
         if (duck) {
           this.pushSnapshot(this.captureSnapshot());
+          this.removeAccessoriesForHosts("mold", new Set([duck.id]));
           const idx = this.ducks.indexOf(duck);
           if (idx >= 0) this.ducks.splice(idx, 1);
           const screen = duckToScreen(duck, bounds);
@@ -1183,9 +1434,11 @@ export class SnowballWorld {
           return;
         }
 
+        // 4. Erase loose ball and cascade-remove its attached accessories
         const ball = this.hitTestBall(point.x, point.y, bounds, point.pointerType);
         if (ball) {
           this.pushSnapshot(this.captureSnapshot());
+          this.removeAccessoriesForHosts("ball", new Set([ball.id]));
           this.removeLooseBall(ball.id);
           const screen = snowballToScreen(ball, bounds);
           this.emitDust(screen.x, screen.y, bounds, 10);
@@ -1228,7 +1481,6 @@ export class SnowballWorld {
             baseNx: base.nx,
             baseNy: base.ny,
             tiers: [base, dragged],
-            accessories: createEmptyAccessories(),
             settleProgress: 0,
           });
           this.emitDust(
@@ -1379,6 +1631,7 @@ export class SnowballWorld {
   onPointerCancel(pointerId: number): void {
     if (this.activeToolAction && this.activeToolAction.pointerId === pointerId) {
       this.activeToolAction = null;
+      this._accessoryPreview = null;
       return;
     }
 
@@ -1412,6 +1665,7 @@ export class SnowballWorld {
 
   /** Prevents phantom roll distance or drag offset jumps when viewport resizes/rotates mid-gesture. */
   onViewportResize(): void {
+    this._accessoryPreview = null;
     if (this.activeRoll) {
       this.activeRoll.lastPtrX = null;
       this.activeRoll.lastPtrY = null;

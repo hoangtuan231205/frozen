@@ -277,7 +277,14 @@ function bindEvents(canvas: HTMLCanvasElement): void {
 
   canvas.addEventListener("pointermove", (event: PointerEvent) => {
     if (!engine) return;
-    engine.handlePointerMove(toPointerPoint(event, canvas));
+    const pt = toPointerPoint(event, canvas);
+    if (!engine.handlePointerMove(pt)) {
+      engine.handlePointerHover(pt);
+    }
+  });
+
+  canvas.addEventListener("pointerleave", () => {
+    engine?.clearPointerHover();
   });
 
   canvas.addEventListener("pointerup", (event: PointerEvent) => {

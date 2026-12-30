@@ -1,5 +1,10 @@
 import type { PointerPoint, Scene, Viewport } from "../engine/scene.ts";
-import { duckToScreen, type SnowDuck } from "./accessories.ts";
+import {
+  duckToScreen,
+  type AccessoryHostKind,
+  type AccessoryKind,
+  type SnowDuck,
+} from "./accessories.ts";
 import {
   computeSnowfieldBounds,
   radiusNormToPx,
@@ -8,7 +13,7 @@ import {
   type Snowball,
   type SnowfieldBounds,
 } from "./snowBall.ts";
-import { snowmanTiersToScreen, type Snowman, type SnowmanTierScreen } from "./snowman.ts";
+import { snowmanTiersToScreen, type Snowman } from "./snowman.ts";
 import { ParallaxSnowfall } from "./snowfall.ts";
 import { INITIAL_SNOW_DEPTH, MAX_SNOW_DEPTH } from "./snowSurface.ts";
 
@@ -396,140 +401,148 @@ export class OutdoorScene implements Scene {
       ctx.restore();
     }
 
-    this.renderSnowmanAccessories(ctx, snowman, tiers, settleBounce);
+    for (let i = 0; i < tiers.length; i += 1) {
+      const tier = tiers[i]!;
+      const yOffset = i > 0 ? -settleBounce : 0;
+      this.renderAccessoriesForHost(ctx, "ball", tier.ball.id, tier.x, tier.y + yOffset, tier.radius);
+    }
   }
 
-  private renderSnowmanAccessories(
+  private renderAccessoriesForHost(
     ctx: CanvasRenderingContext2D,
-    snowman: Snowman,
-    tiers: readonly SnowmanTierScreen[],
-    settleBounce: number,
+    hostKind: AccessoryHostKind,
+    hostId: number,
+    hostX: number,
+    hostY: number,
+    hostScale: number,
   ): void {
-    const acc = snowman.accessories;
-    if (!acc.eyes && !acc.carrot && !acc.buttons && !acc.scarf && !acc.hat && !acc.arms) {
-      return;
+    for (const acc of this.world.placedAccessories) {
+      if (acc.hostKind !== hostKind || acc.hostId !== hostId) continue;
+      this.renderPlacedAccessory(
+        ctx,
+        acc.kind,
+        hostX + acc.relX * hostScale,
+        hostY + acc.relY * hostScale,
+        hostScale,
+        acc.flipX,
+        hostKind,
+        false,
+      );
+    }
+  }
+
+  private renderPlacedAccessory(
+    ctx: CanvasRenderingContext2D,
+    kind: AccessoryKind,
+    x: number,
+    y: number,
+    scale: number,
+    flipX: 1 | -1,
+    hostKind: AccessoryHostKind,
+    isPreview: boolean,
+  ): void {
+    const s = Math.max(10, scale);
+    ctx.save();
+    if (isPreview) {
+      ctx.globalAlpha = 0.62;
     }
 
-    const head = tiers[tiers.length - 1]!;
-    const body = tiers[tiers.length - 2] ?? tiers[0]!;
-    const headY = head.y - settleBounce;
-    const hr = head.radius;
-    const br = body.radius;
-
-    ctx.save();
-
-    // Wooden twig arms anchored to left and right sides of the torso
-    if (acc.arms) {
+    if (kind === "arms") {
       ctx.strokeStyle = "#5c3d28";
-      ctx.lineWidth = Math.max(2.5, br * 0.11);
+      ctx.lineWidth = Math.max(2.2, s * 0.1);
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
-      for (const side of [-1, 1] as const) {
-        const sx = body.x + side * br * 0.84;
-        const sy = body.y - br * 0.08;
-        const ex = sx + side * br * 0.92;
-        const ey = sy - br * 0.42;
-
-        ctx.beginPath();
-        ctx.moveTo(sx, sy);
-        ctx.lineTo(ex, ey);
-        // Two small twig fingers near the tip
-        const midX = sx + (ex - sx) * 0.72;
-        const midY = sy + (ey - sy) * 0.72;
-        ctx.moveTo(midX, midY);
-        ctx.lineTo(midX + side * br * 0.24, midY - br * 0.28);
-        ctx.moveTo(midX, midY);
-        ctx.lineTo(midX + side * br * 0.3, midY + br * 0.08);
-        ctx.stroke();
-      }
-    }
-
-    // Scarf around neck seam between head and body
-    if (acc.scarf) {
-      const neckY = headY + hr * 0.72;
-      const scarfW = hr * 1.65;
-      const scarfH = Math.max(5, hr * 0.34);
+      const ex = x + flipX * s * 0.88;
+      const ey = y - s * 0.36;
+      const midX = x + (ex - x) * 0.72;
+      const midY = y + (ey - y) * 0.72;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(ex, ey);
+      ctx.moveTo(midX, midY);
+      ctx.lineTo(midX + flipX * s * 0.22, midY - s * 0.26);
+      ctx.moveTo(midX, midY);
+      ctx.lineTo(midX + flipX * s * 0.28, midY + s * 0.08);
+      ctx.stroke();
+    } else if (kind === "scarf") {
+      const scarfScale = hostKind === "mold" ? s * 0.75 : s;
+      const scarfW = scarfScale * 1.45;
+      const scarfH = Math.max(4.5, scarfScale * 0.32);
 
       ctx.fillStyle = "#c93b3b";
       ctx.beginPath();
-      ctx.roundRect(head.x - scarfW * 0.5, neckY - scarfH * 0.45, scarfW, scarfH, scarfH * 0.45);
+      ctx.roundRect(x - scarfW * 0.5, y - scarfH * 0.45, scarfW, scarfH, scarfH * 0.45);
       ctx.fill();
 
-      // Scarf hanging tail
-      const tailW = Math.max(4.5, hr * 0.34);
-      const tailH = Math.max(10, br * 0.72);
+      const tailW = Math.max(4, scarfScale * 0.3);
+      const tailH = Math.max(9, scarfScale * 0.68);
+      const tailX = x + flipX * scarfScale * 0.2 - (flipX < 0 ? tailW : 0);
       ctx.beginPath();
-      ctx.roundRect(head.x + hr * 0.22, neckY, tailW, tailH, tailW * 0.35);
+      ctx.roundRect(tailX, y, tailW, tailH, tailW * 0.35);
       ctx.fill();
 
-      // Warm gold accent stripe on scarf tail
       ctx.fillStyle = "#f2d27a";
-      ctx.fillRect(head.x + hr * 0.22, neckY + tailH * 0.65, tailW, Math.max(2, tailH * 0.14));
-    }
-
-    // Coal buttons on torso
-    if (acc.buttons) {
-      const btnR = Math.max(2, br * 0.1);
+      ctx.fillRect(tailX, y + tailH * 0.64, tailW, Math.max(2, tailH * 0.14));
+    } else if (kind === "buttons") {
+      const btnR = Math.max(2.4, s * 0.11);
       ctx.fillStyle = "#232833";
-      for (const frac of [-0.28, 0.04, 0.36]) {
-        ctx.beginPath();
-        ctx.arc(body.x, body.y + br * frac, btnR, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    // Coal eyes on head
-    if (acc.eyes) {
-      const eyeR = Math.max(2, hr * 0.11);
-      const eyeDx = hr * 0.3;
-      const eyeY = headY - hr * 0.16;
+      ctx.beginPath();
+      ctx.arc(x, y, btnR, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === "eyes") {
+      const eyeScale = hostKind === "mold" ? s * 0.78 : s;
+      const eyeR = Math.max(2, eyeScale * 0.11);
+      const eyeDx = eyeScale * 0.24;
       ctx.fillStyle = "#1e2430";
       ctx.beginPath();
-      ctx.arc(head.x - eyeDx, eyeY, eyeR, 0, Math.PI * 2);
-      ctx.arc(head.x + eyeDx, eyeY, eyeR, 0, Math.PI * 2);
+      ctx.arc(x - eyeDx, y, eyeR, 0, Math.PI * 2);
+      ctx.arc(x + eyeDx, y, eyeR, 0, Math.PI * 2);
       ctx.fill();
-    }
-
-    // Carrot nose on head
-    if (acc.carrot) {
-      const noseY = headY + hr * 0.04;
-      const noseLen = Math.max(8, hr * 0.64);
-      const noseHalfH = Math.max(2.5, hr * 0.14);
+    } else if (kind === "carrot") {
+      const carrotScale = hostKind === "mold" ? s * 0.72 : s;
+      const noseLen = Math.max(7, carrotScale * 0.62);
+      const noseHalfH = Math.max(2.2, carrotScale * 0.14);
       ctx.fillStyle = "#ea7824";
       ctx.beginPath();
-      ctx.moveTo(head.x, noseY - noseHalfH);
-      ctx.lineTo(head.x + noseLen, noseY + noseHalfH * 0.2);
-      ctx.lineTo(head.x, noseY + noseHalfH);
+      ctx.moveTo(x, y - noseHalfH);
+      ctx.lineTo(x + flipX * noseLen, y + noseHalfH * 0.2);
+      ctx.lineTo(x, y + noseHalfH);
       ctx.closePath();
       ctx.fill();
-    }
-
-    // Cozy winter top hat on head
-    if (acc.hat) {
-      const brimY = headY - hr * 0.82;
-      const brimW = hr * 1.68;
-      const brimH = Math.max(4, hr * 0.22);
-      const crownW = hr * 1.08;
-      const crownH = Math.max(10, hr * 0.86);
+    } else if (kind === "hat") {
+      // Scale hat proportionally smaller on molds (duck & poop) than on large snowballs
+      const hs = hostKind === "mold" ? s * 0.62 : s * 0.86;
+      const brimW = hs * 1.62;
+      const brimH = Math.max(3.5, hs * 0.22);
+      const crownW = hs * 1.04;
+      const crownH = Math.max(8, hs * 0.84);
 
       ctx.fillStyle = "#262c3a";
       ctx.beginPath();
-      ctx.roundRect(head.x - brimW * 0.5, brimY - brimH * 0.5, brimW, brimH, brimH * 0.5);
+      ctx.roundRect(x - brimW * 0.5, y - brimH * 0.5, brimW, brimH, brimH * 0.5);
       ctx.fill();
 
       ctx.beginPath();
-      ctx.roundRect(head.x - crownW * 0.5, brimY - crownH, crownW, crownH, 3);
+      ctx.roundRect(x - crownW * 0.5, y - crownH, crownW, crownH, 3);
       ctx.fill();
 
-      // Crimson ribbon band
       ctx.fillStyle = "#c93b3b";
       ctx.fillRect(
-        head.x - crownW * 0.5,
-        brimY - brimH * 0.5 - Math.max(3, crownH * 0.22),
+        x - crownW * 0.5,
+        y - brimH * 0.5 - Math.max(2.5, crownH * 0.22),
         crownW,
-        Math.max(3, crownH * 0.22),
+        Math.max(2.5, crownH * 0.22),
       );
+    }
+
+    if (isPreview) {
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(8, s * 0.28), 0, Math.PI * 2);
+      ctx.stroke();
     }
 
     ctx.restore();
@@ -764,6 +777,8 @@ export class OutdoorScene implements Scene {
         ctx.arc(headX, headY, headR, 0, Math.PI * 2);
         ctx.stroke();
       }
+
+      this.renderAccessoriesForHost(ctx, "mold", duck.id, x, y, size);
     }
 
     // Translucent duck mold press & lift animation (0 -> 1)
@@ -986,7 +1001,7 @@ export class OutdoorScene implements Scene {
       this.renderSnowman(ctx, snowman, bounds);
     }
 
-    // Falling snowballs (collapse / sky drop)
+    // Falling snowballs (collapse / sky drop) + any accessories attached to them
     for (const falling of this.world.fallingBalls) {
       const fx = falling.nx * bounds.width;
       const fy = falling.yRatio * bounds.bottomY;
@@ -1003,13 +1018,16 @@ export class OutdoorScene implements Scene {
         false,
         false,
       );
+      this.renderAccessoriesForHost(ctx, "ball", falling.ball.id, fx, fy, fr);
     }
 
-    // Resting loose snowballs (dragged ball rendered on top)
+    // Resting loose snowballs (dragged ball rendered on top) + their attached accessories
     const draggingId = this.world.draggingBallId;
     for (const ball of this.world.balls) {
       if (ball.id === draggingId) continue;
       this.renderSnowball(ctx, ball, bounds, false);
+      const s = snowballToScreen(ball, bounds, false);
+      this.renderAccessoriesForHost(ctx, "ball", ball.id, s.x, s.y, s.radius);
     }
     // Subtle stack preview hint when dragging a snowball into a target's upper stacking zone
     const preview = this.world.stackPreview;
@@ -1034,12 +1052,29 @@ export class OutdoorScene implements Scene {
       const dragged = this.world.balls.find((b) => b.id === draggingId);
       if (dragged) {
         this.renderSnowball(ctx, dragged, bounds, true);
+        const s = snowballToScreen(dragged, bounds, true);
+        this.renderAccessoriesForHost(ctx, "ball", dragged.id, s.x, s.y - 3, s.radius);
       }
     }
 
     // Active rolling snowball + kicked-up snow puffs + collapse/settle dust
     if (this.world.rollingBall) {
       this.renderSnowball(ctx, this.world.rollingBall, bounds, true);
+    }
+
+    // Live accessory placement preview (mouse hover or touch hold before release)
+    const accPreview = this.world.accessoryPreview;
+    if (accPreview) {
+      this.renderPlacedAccessory(
+        ctx,
+        accPreview.kind,
+        accPreview.x,
+        accPreview.y,
+        accPreview.scale,
+        accPreview.flipX,
+        accPreview.hostKind,
+        true,
+      );
     }
     this.renderPuffs(ctx, bounds);
     this.renderDust(ctx, bounds);

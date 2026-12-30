@@ -1,5 +1,4 @@
 import type { PointerPoint } from "../engine/scene.ts";
-import type { SnowmanAccessories } from "./accessories.ts";
 import type { Snowball, SnowballScreen, SnowfieldBounds } from "./snowBall.ts";
 import { radiusNormToPx, snowballToScreen } from "./snowBall.ts";
 
@@ -20,7 +19,6 @@ export interface Snowman {
   baseNx: number;
   baseNy: number;
   readonly tiers: Snowball[];
-  readonly accessories: SnowmanAccessories;
   settleProgress: number;
 }
 
