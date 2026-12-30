@@ -557,51 +557,221 @@ export class SnowballWorld {
     ball.rollAngle += (dx / denom) * 0.85;
   }
 
-  private resolveSoftGroundCollision(
-    x: number,
-    y: number,
-    radiusPx: number,
+  private collectGroundObstacles(
     bounds: SnowfieldBounds,
-    ignoreBallId: number | null = null,
-  ): { x: number; y: number } {
-    let rx = x;
-    let ry = y;
-    for (let pass = 0; pass < 2; pass += 1) {
-      for (const snowman of this.snowmen) {
-        const tiers = snowmanTiersToScreen(snowman, bounds);
-        const base = tiers[0];
-        if (!base) continue;
-        const minDist = base.radius + radiusPx + 1;
-        const dx = rx - base.x;
-        const dy = ry - base.y;
-        const dist = Math.hypot(dx, dy);
-        if (dist < minDist) {
-          if (dist > 1e-4) {
-            rx = base.x + (dx / dist) * minDist;
-            ry = base.y + (dy / dist) * minDist;
-          } else {
-            rx = base.x + minDist;
+    ignoreBallId: number | null,
+  ): Array<{ x: number; y: number; radius: number }> {
+    const obstacles: Array<{ x: number; y: number; radius: number }> = [];
+    for (const snowman of this.snowmen) {
+      const tiers = snowmanTiersToScreen(snowman, bounds);
+      const base = tiers[0];
+      if (base) {
+        obstacles.push({ x: base.x, y: base.y, radius: base.radius });
+      }
+    }
+    for (const other of this.balls) {
+      if (other.id === ignoreBallId) continue;
+      const os = snowballToScreen(other, bounds);
+      obstacles.push({ x: os.x, y: os.y, radius: os.radius });
+    }
+    return obstacles;
+  }
+
+  /**
+   * Swept/substepped ground roll with obstacle blocking & tangential sliding.
+   * Growth, directional roll, snow tracks, and puffs are computed strictly from the
+   * valid post-collision rolled displacement, and radius growth is capped by obstacle clearance.
+   */
+  private advanceSweptGroundRoll(
+    ball: Snowball,
+    goalX: number,
+    goalY: number,
+    bounds: SnowfieldBounds,
+    obstacles: ReadonlyArray<{ x: number; y: number; radius: number }>,
+    trackState: { lastTrackX: number | null; lastTrackY: number | null; puffAccumPx: number },
+  ): { movedDist: number; clampedX: number; clampedY: number } {
+    const OBSTACLE_MARGIN = 1;
+    const MAX_STEP_PX = 3;
+
+    const startScreen = snowballToScreen(ball, bounds);
+    let curX = startScreen.x;
+    let curY = startScreen.y;
+    let curRadiusPx = startScreen.radius;
+
+    if (trackState.lastTrackX === null || trackState.lastTrackY === null) {
+      trackState.lastTrackX = curX;
+      trackState.lastTrackY = curY;
+    }
+
+    const goalClamped = clampToSnowfieldNorm(goalX, goalY, curRadiusPx, bounds);
+    const targetX = goalClamped.clampedX;
+    const targetY = goalClamped.clampedY;
+    const initialRem = Math.hypot(targetX - curX, targetY - curY);
+    if (initialRem <= 1e-6) {
+      return { movedDist: 0, clampedX: curX, clampedY: curY };
+    }
+
+    const maxSubsteps = Math.min(480, Math.max(1, Math.ceil(initialRem / MAX_STEP_PX) + 20));
+    let totalMovedDist = 0;
+
+    for (let step = 0; step < maxSubsteps; step += 1) {
+      const remX = targetX - curX;
+      const remY = targetY - curY;
+      const remDist = Math.hypot(remX, remY);
+      if (remDist <= 1e-4) break;
+
+      const stepLen = Math.min(MAX_STEP_PX, remDist);
+      let vx = (remX / remDist) * stepLen;
+      let vy = (remY / remDist) * stepLen;
+
+      // Project out inward normal against any obstacle currently in contact -> tangential slide
+      let blockedByCorner = false;
+      for (let pass = 0; pass < 2; pass += 1) {
+        for (const obs of obstacles) {
+          const minDist = obs.radius + curRadiusPx + OBSTACLE_MARGIN;
+          const dx = curX - obs.x;
+          const dy = curY - obs.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= minDist + 0.5) {
+            const nx = dist > 1e-4 ? dx / dist : 1;
+            const ny = dist > 1e-4 ? dy / dist : 0;
+            const vn = vx * nx + vy * ny;
+            if (vn < 0) {
+              vx -= vn * nx;
+              vy -= vn * ny;
+            }
           }
         }
       }
-      for (const other of this.balls) {
-        if (other.id === ignoreBallId) continue;
-        const os = snowballToScreen(other, bounds);
-        const minDist = os.radius + radiusPx + 1;
-        const dx = rx - os.x;
-        const dy = ry - os.y;
+      // Verify projected velocity does not point back into any touching obstacle (corner wedge)
+      for (const obs of obstacles) {
+        const minDist = obs.radius + curRadiusPx + OBSTACLE_MARGIN;
+        const dx = curX - obs.x;
+        const dy = curY - obs.y;
         const dist = Math.hypot(dx, dy);
-        if (dist < minDist) {
-          if (dist > 1e-4) {
-            rx = os.x + (dx / dist) * minDist;
-            ry = os.y + (dy / dist) * minDist;
-          } else {
-            rx = os.x + minDist;
+        if (dist <= minDist + 0.5) {
+          const nx = dist > 1e-4 ? dx / dist : 1;
+          const ny = dist > 1e-4 ? dy / dist : 0;
+          if (vx * nx + vy * ny < -1e-4) {
+            blockedByCorner = true;
+            break;
           }
+        }
+      }
+      if (blockedByCorner) break;
+
+      const slideLen = Math.hypot(vx, vy);
+      if (slideLen <= 1e-4) break;
+
+      // Exact swept circle-vs-circle time of impact along (curX, curY) -> (curX + vx, curY + vy)
+      let tHit = 1;
+      const a = vx * vx + vy * vy;
+      for (const obs of obstacles) {
+        const minDist = obs.radius + curRadiusPx + OBSTACLE_MARGIN;
+        const px = curX - obs.x;
+        const py = curY - obs.y;
+        const b = 2 * (px * vx + py * vy);
+        const c = px * px + py * py - minDist * minDist;
+        if (c <= 1e-4) {
+          if (b < -1e-3 * Math.sqrt(a) * minDist) {
+            tHit = 0;
+            break;
+          }
+          continue;
+        }
+        if (b < 0) {
+          const disc = b * b - 4 * a * c;
+          if (disc >= 0) {
+            const t = (-b - Math.sqrt(disc)) / (2 * a);
+            if (t >= 0 && t < tHit) {
+              tHit = t;
+            }
+          }
+        }
+      }
+
+      const rawNextX = curX + vx * tHit;
+      const rawNextY = curY + vy * tHit;
+      const clampedNext = clampToSnowfieldNorm(rawNextX, rawNextY, curRadiusPx, bounds);
+      const nextX = clampedNext.clampedX;
+      const nextY = clampedNext.clampedY;
+
+      const movedDx = nextX - curX;
+      const movedDy = nextY - curY;
+      const movedDist = Math.hypot(movedDx, movedDy);
+
+      if (movedDist <= 1e-5) {
+        // If we just touched an obstacle on this substep, allow next substep to try tangential slide
+        if (tHit < 1 && tHit > 0) continue;
+        break;
+      }
+
+      // Compute growth strictly from valid post-collision movedDist, capped by obstacle clearance
+      const proposedRadiusNorm = Math.min(
+        MAX_RADIUS_NORM,
+        ball.radiusNorm + (movedDist / bounds.minSide) * GROWTH_PER_NORM_DIST,
+      );
+      const proposedRadiusPx = radiusNormToPx(proposedRadiusNorm, bounds);
+      let maxAllowedRadiusPx = proposedRadiusPx;
+      for (const obs of obstacles) {
+        const clearance = Math.hypot(nextX - obs.x, nextY - obs.y) - obs.radius - OBSTACLE_MARGIN;
+        if (clearance < maxAllowedRadiusPx) {
+          maxAllowedRadiusPx = clearance;
+        }
+      }
+      const nextRadiusPx = Math.max(curRadiusPx, maxAllowedRadiusPx);
+      if (nextRadiusPx < proposedRadiusPx - 1e-6) {
+        ball.radiusNorm = Math.max(ball.radiusNorm, nextRadiusPx / bounds.minSide);
+      } else {
+        ball.radiusNorm = proposedRadiusNorm;
+      }
+      curRadiusPx = radiusNormToPx(ball.radiusNorm, bounds);
+
+      curX = nextX;
+      curY = nextY;
+      totalMovedDist += movedDist;
+
+      this.advanceDirectionalRoll(ball, movedDx, movedDy, curRadiusPx);
+
+      const trackDist = Math.hypot(curX - trackState.lastTrackX, curY - trackState.lastTrackY);
+      if (trackDist >= 4) {
+        this.recordRollTrackAndSurface(
+          trackState.lastTrackX,
+          trackState.lastTrackY,
+          curX,
+          curY,
+          ball.radiusNorm,
+          curRadiusPx,
+          bounds,
+        );
+        trackState.lastTrackX = curX;
+        trackState.lastTrackY = curY;
+      }
+
+      trackState.puffAccumPx += movedDist;
+      if (trackState.puffAccumPx >= 18) {
+        trackState.puffAccumPx = 0;
+        const dirX = movedDx / movedDist;
+        const puffPos = clampToSnowfieldNorm(curX, curY, curRadiusPx, bounds);
+        this.puffs.push({
+          nx: puffPos.nx,
+          ny: Math.min(1, puffPos.ny + (curRadiusPx * 0.65) / bounds.height),
+          vx: -dirX * 18 + Math.sin(ball.rollAngle * 3.1) * 10,
+          vy: -16 - Math.abs(Math.cos(ball.rollAngle * 2.3)) * 12,
+          radius: Math.max(2, curRadiusPx * 0.14),
+          life: 0,
+          maxLife: 0.35,
+        });
+        if (this.puffs.length > MAX_ROLL_PUFFS) {
+          this.puffs.splice(0, this.puffs.length - MAX_ROLL_PUFFS);
         }
       }
     }
-    return { x: rx, y: ry };
+
+    const finalPos = clampToSnowfieldNorm(curX, curY, curRadiusPx, bounds);
+    ball.nx = finalPos.nx;
+    ball.ny = finalPos.ny;
+    return { movedDist: totalMovedDist, clampedX: finalPos.clampedX, clampedY: finalPos.clampedY };
   }
 
   onPointerMove(point: PointerPoint, viewport: Viewport): void {
@@ -678,96 +848,41 @@ export class SnowballWorld {
         return;
       }
 
-      // Ground rolling mode: roll freely in any direction on snowfield
+      // Ground rolling mode: roll freely in any direction with swept collision & valid-only growth
       this._stackPreview = null;
-      const radiusPx = radiusNormToPx(ball.radiusNorm, bounds);
       const ptr = clampPointerToSnowfield(point.x, point.y, bounds);
       if (drag.lastPtrX === null || drag.lastPtrY === null) {
         // Re-anchor cleanly after viewport resize/rotation without phantom growth
         drag.lastPtrX = ptr.x;
         drag.lastPtrY = ptr.y;
-        const soft = this.resolveSoftGroundCollision(targetX, targetY, radiusPx, bounds, ball.id);
-        const groundPos = clampToSnowfieldNorm(soft.x, soft.y, radiusPx, bounds);
-        ball.nx = groundPos.nx;
-        ball.ny = groundPos.ny;
-        drag.lastTrackX = groundPos.clampedX;
-        drag.lastTrackY = groundPos.clampedY;
+        const screen = snowballToScreen(ball, bounds);
+        drag.offsetX = screen.x - point.x;
+        drag.offsetY = screen.y - point.y;
+        drag.lastTrackX = screen.x;
+        drag.lastTrackY = screen.y;
         return;
       }
 
-      const dx = ptr.x - drag.lastPtrX;
-      const dy = ptr.y - drag.lastPtrY;
-      const deltaDist = Math.hypot(dx, dy);
+      const ptrDx = ptr.x - drag.lastPtrX;
+      const ptrDy = ptr.y - drag.lastPtrY;
       drag.lastPtrX = ptr.x;
       drag.lastPtrY = ptr.y;
 
-      if (deltaDist <= 1e-6) {
+      if (Math.hypot(ptrDx, ptrDy) <= 1e-6) {
         return;
       }
 
-      drag.moved = true;
-      const growth = (deltaDist / bounds.minSide) * GROWTH_PER_NORM_DIST;
-      ball.radiusNorm = Math.min(MAX_RADIUS_NORM, ball.radiusNorm + growth);
-      const updatedRadiusPx = radiusNormToPx(ball.radiusNorm, bounds);
-      const soft = this.resolveSoftGroundCollision(
-        targetX,
-        targetY,
-        updatedRadiusPx,
-        bounds,
-        ball.id,
-      );
-      const updatedPos = clampToSnowfieldNorm(soft.x, soft.y, updatedRadiusPx, bounds);
-      ball.nx = updatedPos.nx;
-      ball.ny = updatedPos.ny;
-      this.advanceDirectionalRoll(ball, dx, dy, updatedRadiusPx);
-
-      if (drag.lastTrackX === null || drag.lastTrackY === null) {
-        drag.lastTrackX = updatedPos.clampedX;
-        drag.lastTrackY = updatedPos.clampedY;
-      } else {
-        const trackDist = Math.hypot(
-          updatedPos.clampedX - drag.lastTrackX,
-          updatedPos.clampedY - drag.lastTrackY,
-        );
-        if (trackDist >= 4) {
-          this.recordRollTrackAndSurface(
-            drag.lastTrackX,
-            drag.lastTrackY,
-            updatedPos.clampedX,
-            updatedPos.clampedY,
-            ball.radiusNorm,
-            updatedRadiusPx,
-            bounds,
-          );
-          drag.lastTrackX = updatedPos.clampedX;
-          drag.lastTrackY = updatedPos.clampedY;
-        }
-      }
-
-      drag.puffAccumPx += deltaDist;
-      if (drag.puffAccumPx >= 18) {
-        drag.puffAccumPx = 0;
-        const dirX = dx / deltaDist;
-        this.puffs.push({
-          nx: updatedPos.nx,
-          ny: Math.min(1, updatedPos.ny + (updatedRadiusPx * 0.65) / bounds.height),
-          vx: -dirX * 18 + Math.sin(ball.rollAngle * 3.1) * 10,
-          vy: -16 - Math.abs(Math.cos(ball.rollAngle * 2.3)) * 12,
-          radius: Math.max(2, updatedRadiusPx * 0.14),
-          life: 0,
-          maxLife: 0.35,
-        });
-        if (this.puffs.length > MAX_ROLL_PUFFS) {
-          this.puffs.splice(0, this.puffs.length - MAX_ROLL_PUFFS);
-        }
+      const obstacles = this.collectGroundObstacles(bounds, ball.id);
+      const swept = this.advanceSweptGroundRoll(ball, targetX, targetY, bounds, obstacles, drag);
+      if (swept.movedDist > 1e-5) {
+        drag.moved = true;
       }
       return;
     }
 
     if (this.activeRoll && this.activeRoll.pointerId === point.pointerId) {
       const roll = this.activeRoll;
-      // Measure distance strictly from the pointer position clamped to fixed snowfield bounds
-      // (independent of ball radius), preventing phantom distance near edges.
+      // Measure pointer clamping to fixed snowfield bounds
       const ptr = clampPointerToSnowfield(point.x, point.y, bounds);
 
       if (roll.lastPtrX === null || roll.lastPtrY === null) {
@@ -804,15 +919,21 @@ export class SnowballWorld {
         Math.max(0, roll.traveledPx - MIN_ROLL_ACTIVATION_PX) -
         Math.max(0, prevTraveled - MIN_ROLL_ACTIVATION_PX);
 
+      const obstacles = this.collectGroundObstacles(bounds, null);
+
       if (roll.ball === null && roll.traveledPx >= MIN_ROLL_ACTIVATION_PX) {
         const initRadiusPx = radiusNormToPx(MIN_RADIUS_NORM, bounds);
-        const startPos = clampToSnowfieldNorm(prevPtrX, prevPtrY, initRadiusPx, bounds);
-        const initPos = clampToSnowfieldNorm(ptr.x, ptr.y, initRadiusPx, bounds);
+        // Spawn ball at the activation point along the segment (not jumping past obstacles)
+        const preFrac =
+          deltaDist > 1e-6 ? Math.max(0, MIN_ROLL_ACTIVATION_PX - prevTraveled) / deltaDist : 0;
+        const spawnX = prevPtrX + dx * preFrac;
+        const spawnY = prevPtrY + dy * preFrac;
+        const startPos = clampToSnowfieldNorm(spawnX, spawnY, initRadiusPx, bounds);
         const ballId = this.nextBallId++;
         roll.ball = {
           id: ballId,
-          nx: initPos.nx,
-          ny: initPos.ny,
+          nx: startPos.nx,
+          ny: startPos.ny,
           radiusNorm: MIN_RADIUS_NORM,
           rollAngle: 0,
           rollX: 0,
@@ -824,62 +945,62 @@ export class SnowballWorld {
       }
 
       if (roll.ball) {
-        if (effectiveDeltaPx > 0) {
-          const growth = (effectiveDeltaPx / bounds.minSide) * GROWTH_PER_NORM_DIST;
-          roll.ball.radiusNorm = Math.min(MAX_RADIUS_NORM, roll.ball.radiusNorm + growth);
-        }
-
-        const updatedRadiusPx = radiusNormToPx(roll.ball.radiusNorm, bounds);
-        const soft = this.resolveSoftGroundCollision(ptr.x, ptr.y, updatedRadiusPx, bounds);
-        const updatedPos = clampToSnowfieldNorm(soft.x, soft.y, updatedRadiusPx, bounds);
-        roll.ball.nx = updatedPos.nx;
-        roll.ball.ny = updatedPos.ny;
-        if (effectiveDeltaPx > 0) {
-          const scale = effectiveDeltaPx / deltaDist;
-          this.advanceDirectionalRoll(roll.ball, dx * scale, dy * scale, updatedRadiusPx);
-        }
-
-        // Record compacted snow track segment & carve 2D snow surface behind the rolling ball
-        if (roll.lastTrackX === null || roll.lastTrackY === null) {
-          roll.lastTrackX = updatedPos.clampedX;
-          roll.lastTrackY = updatedPos.clampedY;
-        } else {
-          const trackDist = Math.hypot(
-            updatedPos.clampedX - roll.lastTrackX,
-            updatedPos.clampedY - roll.lastTrackY,
-          );
-          if (trackDist >= 4) {
-            this.recordRollTrackAndSurface(
-              roll.lastTrackX,
-              roll.lastTrackY,
-              updatedPos.clampedX,
-              updatedPos.clampedY,
-              roll.ball.radiusNorm,
-              updatedRadiusPx,
-              bounds,
-            );
+        if (obstacles.length === 0) {
+          // Fast unobstructed path: exact path-length invariance even along screen borders
+          if (effectiveDeltaPx > 0) {
+            const growth = (effectiveDeltaPx / bounds.minSide) * GROWTH_PER_NORM_DIST;
+            roll.ball.radiusNorm = Math.min(MAX_RADIUS_NORM, roll.ball.radiusNorm + growth);
+          }
+          const updatedRadiusPx = radiusNormToPx(roll.ball.radiusNorm, bounds);
+          const updatedPos = clampToSnowfieldNorm(ptr.x, ptr.y, updatedRadiusPx, bounds);
+          roll.ball.nx = updatedPos.nx;
+          roll.ball.ny = updatedPos.ny;
+          if (effectiveDeltaPx > 0) {
+            const scale = effectiveDeltaPx / deltaDist;
+            this.advanceDirectionalRoll(roll.ball, dx * scale, dy * scale, updatedRadiusPx);
+          }
+          if (roll.lastTrackX === null || roll.lastTrackY === null) {
             roll.lastTrackX = updatedPos.clampedX;
             roll.lastTrackY = updatedPos.clampedY;
+          } else {
+            const trackDist = Math.hypot(
+              updatedPos.clampedX - roll.lastTrackX,
+              updatedPos.clampedY - roll.lastTrackY,
+            );
+            if (trackDist >= 4) {
+              this.recordRollTrackAndSurface(
+                roll.lastTrackX,
+                roll.lastTrackY,
+                updatedPos.clampedX,
+                updatedPos.clampedY,
+                roll.ball.radiusNorm,
+                updatedRadiusPx,
+                bounds,
+              );
+              roll.lastTrackX = updatedPos.clampedX;
+              roll.lastTrackY = updatedPos.clampedY;
+            }
           }
-        }
-
-        // Emit subtle snow dust puffs during active rolling
-        roll.puffAccumPx += deltaDist;
-        if (roll.puffAccumPx >= 18) {
-          roll.puffAccumPx = 0;
-          const dirX = dx / deltaDist;
-          this.puffs.push({
-            nx: updatedPos.nx,
-            ny: Math.min(1, updatedPos.ny + (updatedRadiusPx * 0.65) / bounds.height),
-            vx: -dirX * 18 + Math.sin(roll.ball.rollAngle * 3.1) * 10,
-            vy: -16 - Math.abs(Math.cos(roll.ball.rollAngle * 2.3)) * 12,
-            radius: Math.max(2, updatedRadiusPx * 0.14),
-            life: 0,
-            maxLife: 0.35,
-          });
-          if (this.puffs.length > MAX_ROLL_PUFFS) {
-            this.puffs.splice(0, this.puffs.length - MAX_ROLL_PUFFS);
+          roll.puffAccumPx += effectiveDeltaPx;
+          if (roll.puffAccumPx >= 18) {
+            roll.puffAccumPx = 0;
+            const dirX = dx / deltaDist;
+            this.puffs.push({
+              nx: updatedPos.nx,
+              ny: Math.min(1, updatedPos.ny + (updatedRadiusPx * 0.65) / bounds.height),
+              vx: -dirX * 18 + Math.sin(roll.ball.rollAngle * 3.1) * 10,
+              vy: -16 - Math.abs(Math.cos(roll.ball.rollAngle * 2.3)) * 12,
+              radius: Math.max(2, updatedRadiusPx * 0.14),
+              life: 0,
+              maxLife: 0.35,
+            });
+            if (this.puffs.length > MAX_ROLL_PUFFS) {
+              this.puffs.splice(0, this.puffs.length - MAX_ROLL_PUFFS);
+            }
           }
+        } else {
+          // Obstacles present: swept collision + valid-only growth, rotation, tracks & puffs
+          this.advanceSweptGroundRoll(roll.ball, ptr.x, ptr.y, bounds, obstacles, roll);
         }
       }
     }
@@ -1017,14 +1138,7 @@ export class SnowballWorld {
           this.pushSnapshot(drag.preSnapshot);
         }
         const screen = snowballToScreen(dragged, bounds);
-        const soft = this.resolveSoftGroundCollision(
-          screen.x,
-          screen.y,
-          screen.radius,
-          bounds,
-          dragged.id,
-        );
-        const clamped = clampToSnowfieldNorm(soft.x, soft.y, screen.radius, bounds);
+        const clamped = clampToSnowfieldNorm(screen.x, screen.y, screen.radius, bounds);
         dragged.nx = clamped.nx;
         dragged.ny = clamped.ny;
         return;

@@ -139,16 +139,17 @@ export function findStackTarget(
 
   const evaluateCandidate = (
     topScreen: SnowballScreen,
-    maxYOffsetRatio: number,
+    maxBalancedYOffsetRatio: number,
+    maxOffCenterYOffsetRatio: number,
     makeCandidate: (alignment: StackAlignment) => StackTarget,
   ): void => {
     const maxBalancedDx = topScreen.radius * 0.95 + draggedScreen.radius * 0.45;
     const dx = Math.abs(draggedScreen.x - topScreen.x);
 
     const minY = topScreen.y - (topScreen.radius + draggedScreen.radius) * 1.45;
-    const maxY = topScreen.y + topScreen.radius * maxYOffsetRatio;
+    const maxBalancedY = topScreen.y + topScreen.radius * maxBalancedYOffsetRatio;
 
-    if (dx <= maxBalancedDx && draggedScreen.y >= minY && draggedScreen.y <= maxY) {
+    if (dx <= maxBalancedDx && draggedScreen.y >= minY && draggedScreen.y <= maxBalancedY) {
       const idealY = topScreen.y - (topScreen.radius + draggedScreen.radius) * STACK_OVERLAP_FACTOR;
       const score = Math.hypot(draggedScreen.x - topScreen.x, draggedScreen.y - idealY);
       if (score < bestBalancedScore) {
@@ -158,9 +159,11 @@ export function findStackTarget(
       return;
     }
 
-    // Contact from above beyond balance threshold -> unstable off-center hit
+    // Contact from above beyond balance threshold -> unstable off-center hit.
+    // Uses consistent from-above threshold so side contact (e.g. 1px above center) never triggers preview/bounce.
+    const maxOffCenterY = topScreen.y + topScreen.radius * maxOffCenterYOffsetRatio;
     const centerDist = Math.hypot(draggedScreen.x - topScreen.x, draggedScreen.y - topScreen.y);
-    if (draggedScreen.y < topScreen.y && centerDist < topScreen.radius + draggedScreen.radius) {
+    if (draggedScreen.y <= maxOffCenterY && centerDist < topScreen.radius + draggedScreen.radius) {
       if (centerDist < bestOffCenterScore) {
         bestOffCenterScore = centerDist;
         bestOffCenter = makeCandidate("off_center");
@@ -171,13 +174,18 @@ export function findStackTarget(
   for (const ball of looseBalls) {
     if (ball.id === dragged.id) continue;
     const topScreen = snowballToScreen(ball, bounds);
-    // Require center strictly above target ball center (-0.12*r) so horizontal rolling never triggers stack
-    evaluateCandidate(topScreen, -0.12, (alignment) => ({ kind: "ball", ball, topScreen, alignment }));
+    // Require center strictly above target ball center (-0.12*r) for BOTH balanced and off-center
+    evaluateCandidate(topScreen, -0.12, -0.12, (alignment) => ({
+      kind: "ball",
+      ball,
+      topScreen,
+      alignment,
+    }));
 
     // Oversized ball dropped directly overlapping a smaller loose ball from above -> collapse, never pass through
     if (
       !canStackOn(dragged.radiusNorm, ball.radiusNorm) &&
-      draggedScreen.y < topScreen.y - topScreen.radius * 0.12 &&
+      draggedScreen.y <= topScreen.y - topScreen.radius * 0.12 &&
       draggedScreen.y - draggedScreen.radius * 0.55 < topScreen.y
     ) {
       const centerDist = Math.hypot(draggedScreen.x - topScreen.x, draggedScreen.y - topScreen.y);
@@ -194,7 +202,12 @@ export function findStackTarget(
     const base = tiers[0];
     if (!top || !base) continue;
     const topScreen: SnowballScreen = { x: top.x, y: top.y, radius: top.radius };
-    evaluateCandidate(topScreen, 0.25, (alignment) => ({ kind: "snowman", snowman, topScreen, alignment }));
+    evaluateCandidate(topScreen, 0.25, -0.12, (alignment) => ({
+      kind: "snowman",
+      snowman,
+      topScreen,
+      alignment,
+    }));
 
     // If a large or off-center ball is dropped from above onto/overlapping ANY tier of an existing snowman
     // (including when a large ball's center is lower than top.y because of its large radius), trigger real collapse

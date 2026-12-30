@@ -397,3 +397,131 @@ test("TASK-007-R3 unified drag: 40-step diagonal drag onto target top preserves 
   assert.equal(world.fallingBalls.length, 2);
   assert.equal(world.totalSnowballCount, 3);
 });
+
+test("TASK-007-R4 regression #1: swept collision blocks fast 1-step tunneling across loose ball and snowman base (fast vs slow match)", () => {
+  const vp = createViewport(1280, 720, 1);
+  const bounds = computeSnowfieldBounds(vp);
+
+  // 1a. Loose ball r=24 at (560, 600), drag r=18 from (800, 600) to (420, 600) in 1 step vs 40 steps
+  const runLooseSweep = (steps: number): { x: number; radius: number; dist: number } => {
+    const world = new SnowballWorld();
+    addBall(world, vp, 1, 560, 600, 24);
+    addBall(world, vp, 2, 800, 600, 18);
+    world.onPointerDown(pt(800, 600, 1), vp);
+    for (let i = 1; i <= steps; i += 1) {
+      const t = i / steps;
+      world.onPointerMove(pt(800 + (420 - 800) * t, 600, 1), vp);
+    }
+    world.onPointerUp(pt(420, 600, 1), vp);
+    const b1 = snowballToScreen(world.balls.find((b) => b.id === 1)!, bounds);
+    const b2 = snowballToScreen(world.balls.find((b) => b.id === 2)!, bounds);
+    return { x: b2.x, radius: b2.radius, dist: Math.hypot(b2.x - b1.x, b2.y - b1.y) };
+  };
+
+  const fast = runLooseSweep(1);
+  const slow = runLooseSweep(40);
+  assert.ok(fast.x > 560 + 24, `fast 1-step tunneled past obstacle (x=${fast.x})`);
+  assert.ok(fast.dist >= 24 + fast.radius + 0.5, `fast overlap (dist=${fast.dist}, r=${fast.radius})`);
+  assert.ok(slow.x > 560 + 24, `slow 40-step tunneled past obstacle (x=${slow.x})`);
+  assert.ok(slow.dist >= 24 + slow.radius + 0.5, `slow overlap (dist=${slow.dist}, r=${slow.radius})`);
+  assert.ok(
+    Math.abs(fast.radius - slow.radius) < 1.0,
+    `fast (${fast.radius}) vs slow (${slow.radius}) should match along same blocked path`,
+  );
+
+  // 1b. Snowman 24->18 at (560, 600), fast 1-step drag of r=48 from (920, 600) to (400, 600)
+  const worldSm = new SnowballWorld();
+  addBall(worldSm, vp, 1, 560, 600, 24);
+  addBall(worldSm, vp, 2, 380, 600, 18);
+  addBall(worldSm, vp, 3, 920, 600, 48);
+  dragAndDrop(worldSm, vp, 380, 600, 560, 565, 1);
+  assert.equal(worldSm.snowmen.length, 1);
+
+  worldSm.onPointerDown(pt(920, 600, 2), vp);
+  worldSm.onPointerMove(pt(400, 600, 2), vp);
+  worldSm.onPointerUp(pt(400, 600, 2), vp);
+
+  assert.equal(worldSm.snowmen.length, 1, "fast horizontal drag must not collapse snowman");
+  const base = snowmanTiersToScreen(worldSm.snowmen[0]!, bounds)[0]!;
+  const big = snowballToScreen(worldSm.balls[0]!, bounds);
+  assert.ok(big.x > base.x + base.radius, `big ball tunneled past snowman base (x=${big.x})`);
+  assert.ok(Math.hypot(big.x - base.x, big.y - base.y) >= base.radius + big.radius + 0.5);
+});
+
+test("TASK-007-R4 regression #2: blocked ball has zero growth, zero rotation, zero tracks, no jump through center, and slides tangentially", () => {
+  const vp = createViewport(1280, 720, 1);
+  const bounds = computeSnowfieldBounds(vp);
+
+  // 2a. Exact review sequence: r=24 at (560,600), drag r=18 from 660 -> 610 -> 580 -> 570 -> 561 -> 559
+  const world = new SnowballWorld();
+  addBall(world, vp, 1, 560, 600, 24);
+  addBall(world, vp, 2, 660, 600, 18);
+
+  world.onPointerDown(pt(660, 600, 1), vp);
+  world.onPointerMove(pt(610, 600, 1), vp);
+  const ball = world.balls.find((b) => b.id === 2)!;
+  const screenAtContact = snowballToScreen(ball, bounds);
+  const radiusAtContact = ball.radiusNorm;
+  const rollAngleAtContact = ball.rollAngle;
+  const tracksAtContact = world.tracks.length;
+
+  // Pushing further into obstacle center (580, 570, 561, 559) must NOT move, grow, rotate, carve, or teleport!
+  for (const x of [580, 570, 561, 559]) {
+    world.onPointerMove(pt(x, 600, 1), vp);
+    const cur = snowballToScreen(ball, bounds);
+    assert.ok(cur.x > 560 + 24, `ball jumped across center at x=${x} (cur.x=${cur.x})`);
+    assert.equal(ball.radiusNorm, radiusAtContact, `blocked ball grew at x=${x}`);
+    assert.equal(ball.rollAngle, rollAngleAtContact, `blocked ball rotated at x=${x}`);
+    assert.equal(world.tracks.length, tracksAtContact, `blocked ball carved tracks at x=${x}`);
+    assert.ok(Math.hypot(cur.x - 560, cur.y - 600) >= 24 + cur.radius + 0.5);
+  }
+  assert.ok(Math.abs(snowballToScreen(ball, bounds).x - screenAtContact.x) < 1e-6);
+
+  // Now drag diagonally down-left -> tangential slide around obstacle without overlap
+  world.onPointerMove(pt(540, 670, 1), vp);
+  const slid = snowballToScreen(ball, bounds);
+  assert.ok(slid.y > 625, `expected tangential slide downward (y=${slid.y})`);
+  assert.ok(Math.hypot(slid.x - 560, slid.y - 600) >= 24 + slid.radius + 0.5);
+  world.onPointerUp(pt(540, 670, 1), vp);
+
+  // 2b. New ball (activeRoll) rolled head-on into obstacle stops without growing when pushed further
+  const worldNew = new SnowballWorld();
+  addBall(worldNew, vp, 1, 560, 600, 24);
+  worldNew.onPointerDown(pt(720, 600, 2), vp);
+  worldNew.onPointerMove(pt(580, 600, 2), vp);
+  assert.ok(worldNew.rollingBall !== null);
+  const newRadiusBlocked = worldNew.rollingBall!.radiusNorm;
+  const newTracksBlocked = worldNew.tracks.length;
+  worldNew.onPointerMove(pt(520, 600, 2), vp);
+  assert.equal(worldNew.rollingBall!.radiusNorm, newRadiusBlocked, "blocked new ball must not grow");
+  assert.equal(worldNew.tracks.length, newTracksBlocked, "blocked new ball must not carve tracks");
+  const newScreen = snowballToScreen(worldNew.rollingBall!, bounds);
+  assert.ok(newScreen.x > 560 + 24, "new ball must not tunnel past obstacle");
+  assert.ok(Math.hypot(newScreen.x - 560, newScreen.y - 600) >= 24 + newScreen.radius + 0.5);
+  worldNew.onPointerUp(pt(520, 600, 2), vp);
+});
+
+test("TASK-007-R4 regression #3: side contact (660,600)->(590,599) next to r=24 at (560,600) shows no preview, no bounce, no dust", () => {
+  const vp = createViewport(1280, 720, 1);
+  const bounds = computeSnowfieldBounds(vp);
+  const world = new SnowballWorld();
+
+  addBall(world, vp, 1, 560, 600, 24);
+  addBall(world, vp, 2, 660, 600, 18);
+
+  world.onPointerDown(pt(660, 600, 1), vp);
+  world.onPointerMove(pt(590, 599, 1), vp);
+
+  assert.equal(world.stackPreview, null, "side contact 1px above center must NOT show stack preview");
+
+  world.onPointerUp(pt(590, 599, 1), vp);
+  assert.equal(world.fallingBalls.length, 0, "side contact must NOT bounce ball");
+  assert.equal(world.dust.length, 0, "side contact must NOT emit collapse dust");
+  assert.equal(world.snowmen.length, 0);
+  assert.equal(world.balls.length, 2);
+
+  const b1 = snowballToScreen(world.balls.find((b) => b.id === 1)!, bounds);
+  const b2 = snowballToScreen(world.balls.find((b) => b.id === 2)!, bounds);
+  assert.ok(b2.x > b1.x + b1.radius, "side-contact ball must remain on right side");
+  assert.ok(Math.hypot(b2.x - b1.x, b2.y - b1.y) >= b1.radius + b2.radius + 0.5);
+});
