@@ -525,3 +525,121 @@ test("TASK-007-R4 regression #3: side contact (660,600)->(590,599) next to r=24 
   assert.ok(b2.x > b1.x + b1.radius, "side-contact ball must remain on right side");
   assert.ok(Math.hypot(b2.x - b1.x, b2.y - b1.y) >= b1.radius + b2.radius + 0.5);
 });
+
+test("TASK-007-R5 regression: boundary + obstacle wedge never overlaps or teleports (Codex 1px trace, x->400, reverse, opposite edge, mobile)", () => {
+  // 1. Exact Codex repro: 1280x720, snowman 24->18 at (560,600), r=48 at (920,600)
+  // Drag x from 919 down to 558 in 1px steps with y = 600 + 25*(920-x)/520, then continue to x=400, then pull back right
+  const vp = createViewport(1280, 720, 1);
+  const bounds = computeSnowfieldBounds(vp);
+  const world = new SnowballWorld();
+
+  addBall(world, vp, 1, 560, 600, 24);
+  addBall(world, vp, 2, 380, 600, 18);
+  addBall(world, vp, 3, 920, 600, 48);
+  dragAndDrop(world, vp, 380, 600, 560, 565, 1);
+  assert.equal(world.snowmen.length, 1);
+
+  const base = snowmanTiersToScreen(world.snowmen[0]!, bounds)[0]!;
+  const ball = world.balls.find((b) => b.id === 3)!;
+
+  world.onPointerDown(pt(920, 600, 2), vp);
+  let prevX = 920;
+  let prevY = 600;
+  let stalledAtStep = -1;
+  let stalledRadius = 0;
+  let stalledAngle = 0;
+  let stalledTracks = 0;
+
+  for (let x = 919; x >= 400; x -= 1) {
+    const y = 600 + (25 * (920 - x)) / 520;
+    world.onPointerMove(pt(x, y, 2), vp);
+    assert.equal(world.stackPreview, null, `unexpected stackPreview at x=${x}`);
+    assert.equal(world.snowmen.length, 1, `snowman collapsed at x=${x}`);
+
+    const cur = snowballToScreen(ball, bounds);
+    const dist = Math.hypot(cur.x - base.x, cur.y - base.y);
+    assert.ok(
+      dist >= base.radius + cur.radius - 1e-4,
+      `overlap at x=${x}: dist=${dist} < sumR=${base.radius + cur.radius}`,
+    );
+    assert.ok(
+      Math.hypot(cur.x - prevX, cur.y - prevY) < 12,
+      `teleport jump at x=${x}: (${prevX},${prevY}) -> (${cur.x},${cur.y})`,
+    );
+
+    if (x <= 558) {
+      if (stalledAtStep === -1 && Math.hypot(cur.x - prevX, cur.y - prevY) < 1e-5) {
+        stalledAtStep = x;
+        stalledRadius = ball.radiusNorm;
+        stalledAngle = ball.rollAngle;
+        stalledTracks = world.tracks.length;
+      } else if (stalledAtStep !== -1 && Math.hypot(cur.x - prevX, cur.y - prevY) < 1e-5) {
+        assert.equal(ball.radiusNorm, stalledRadius, `stalled ball grew at x=${x}`);
+        assert.equal(ball.rollAngle, stalledAngle, `stalled ball rotated at x=${x}`);
+        assert.equal(world.tracks.length, stalledTracks, `stalled ball carved tracks at x=${x}`);
+      }
+    }
+
+    prevX = cur.x;
+    prevY = cur.y;
+  }
+
+  // Pull back right to x=880 -> must cleanly roll away without snagging or overlapping
+  world.onPointerMove(pt(880, 620, 2), vp);
+  const pulledBack = snowballToScreen(ball, bounds);
+  assert.ok(pulledBack.x > base.x + base.radius + pulledBack.radius);
+
+  // Return to wedge at x=558 and release -> post-release invariant holds
+  for (let x = 860; x >= 558; x -= 10) {
+    const y = 600 + (25 * (920 - x)) / 520;
+    world.onPointerMove(pt(x, y, 2), vp);
+  }
+  world.onPointerUp(pt(558, 600 + (25 * (920 - 558)) / 520, 2), vp);
+  assert.equal(world.snowmen.length, 1);
+  assert.equal(world.fallingBalls.length, 0);
+  const afterUp = snowballToScreen(ball, bounds);
+  assert.ok(
+    Math.hypot(afterUp.x - base.x, afterUp.y - base.y) >= base.radius + afterUp.radius - 1e-4,
+    `post-release overlap: dist=${Math.hypot(afterUp.x - base.x, afterUp.y - base.y)} < ${base.radius + afterUp.radius}`,
+  );
+
+  // 2. Opposite boundary (left-to-right against snowman near bottom-right) & mobile portrait/landscape
+  const extraCases: Array<{ vp: Viewport; baseX: number; baseY: number; startX: number; endX: number }> = [
+    { vp: createViewport(1280, 720, 1), baseX: 720, baseY: 600, startX: 360, endX: 880 },
+    { vp: createViewport(390, 844, 2), baseX: 195, baseY: 740, startX: 330, endX: 80 },
+    { vp: createViewport(844, 390, 2), baseX: 420, baseY: 325, startX: 680, endX: 220 },
+  ];
+  for (const c of extraCases) {
+    const cb = computeSnowfieldBounds(c.vp);
+    const w = new SnowballWorld();
+    const rBase = Math.round(cb.minSide * 0.045);
+    const rTop = Math.round(cb.minSide * 0.033);
+    const rBig = Math.round(cb.minSide * 0.075);
+    addBall(w, c.vp, 1, c.baseX, c.baseY, rBase);
+    addBall(w, c.vp, 2, c.baseX - 90, c.baseY, rTop);
+    addBall(w, c.vp, 3, c.startX, c.baseY, rBig);
+    dragAndDrop(w, c.vp, c.baseX - 90, c.baseY, c.baseX, c.baseY - rBase - rTop * 0.7, 1, "touch");
+    assert.equal(w.snowmen.length, 1);
+
+    const smBase = snowmanTiersToScreen(w.snowmen[0]!, cb)[0]!;
+    const bigBall = w.balls.find((b) => b.id === 3)!;
+    w.onPointerDown(pt(c.startX, c.baseY, 2, "touch"), c.vp);
+    const steps = 60;
+    for (let i = 1; i <= steps; i += 1) {
+      const t = i / steps;
+      const px = c.startX + (c.endX - c.startX) * t;
+      const py = c.baseY + 24 * t;
+      w.onPointerMove(pt(px, py, 2, "touch"), c.vp);
+      const s = snowballToScreen(bigBall, cb);
+      assert.ok(
+        Math.hypot(s.x - smBase.x, s.y - smBase.y) >= smBase.radius + s.radius - 1e-4,
+        `${c.vp.cssWidth}x${c.vp.cssHeight} step ${i}: overlap`,
+      );
+      assert.equal(w.snowmen.length, 1);
+    }
+    w.onPointerUp(pt(c.endX, c.baseY + 24, 2, "touch"), c.vp);
+    const sEnd = snowballToScreen(bigBall, cb);
+    assert.ok(Math.hypot(sEnd.x - smBase.x, sEnd.y - smBase.y) >= smBase.radius + sEnd.radius - 1e-4);
+    assert.equal(w.snowmen.length, 1);
+  }
+});

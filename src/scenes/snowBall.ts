@@ -624,9 +624,15 @@ export class SnowballWorld {
       let vx = (remX / remDist) * stepLen;
       let vy = (remY / remDist) * stepLen;
 
-      // Project out inward normal against any obstacle currently in contact -> tangential slide
+      // Snowfield boundary box for current radius (handled simultaneously with obstacles)
+      const minX = Math.min(bounds.width * 0.5, curRadiusPx);
+      const maxX = Math.max(minX, bounds.width - curRadiusPx);
+      const minY = bounds.topY + Math.min(bounds.height * 0.5, curRadiusPx * 0.4);
+      const maxY = Math.max(minY, bounds.bottomY - curRadiusPx * 0.55);
+
+      // Project out inward normal against touching obstacles AND snowfield boundary walls -> tangential slide
       let blockedByCorner = false;
-      for (let pass = 0; pass < 2; pass += 1) {
+      for (let pass = 0; pass < 3; pass += 1) {
         for (const obs of obstacles) {
           const minDist = obs.radius + curRadiusPx + OBSTACLE_MARGIN;
           const dx = curX - obs.x;
@@ -642,8 +648,13 @@ export class SnowballWorld {
             }
           }
         }
+        if (curX <= minX + 0.5 && vx < 0) vx = 0;
+        if (curX >= maxX - 0.5 && vx > 0) vx = 0;
+        if (curY <= minY + 0.5 && vy < 0) vy = 0;
+        if (curY >= maxY - 0.5 && vy > 0) vy = 0;
       }
-      // Verify projected velocity does not point back into any touching obstacle (corner wedge)
+
+      // Verify projected velocity does not point back into any touching obstacle or outside any boundary wall
       for (const obs of obstacles) {
         const minDist = obs.radius + curRadiusPx + OBSTACLE_MARGIN;
         const dx = curX - obs.x;
@@ -658,12 +669,21 @@ export class SnowballWorld {
           }
         }
       }
+      if (
+        !blockedByCorner &&
+        ((curX <= minX + 0.5 && vx < -1e-4) ||
+          (curX >= maxX - 0.5 && vx > 1e-4) ||
+          (curY <= minY + 0.5 && vy < -1e-4) ||
+          (curY >= maxY - 0.5 && vy > 1e-4))
+      ) {
+        blockedByCorner = true;
+      }
       if (blockedByCorner) break;
 
       const slideLen = Math.hypot(vx, vy);
       if (slideLen <= 1e-4) break;
 
-      // Exact swept circle-vs-circle time of impact along (curX, curY) -> (curX + vx, curY + vy)
+      // Exact swept time of impact against BOTH obstacles and the 4 snowfield boundary walls
       let tHit = 1;
       const a = vx * vx + vy * vy;
       for (const obs of obstacles) {
@@ -690,23 +710,45 @@ export class SnowballWorld {
         }
       }
 
-      const rawNextX = curX + vx * tHit;
-      const rawNextY = curY + vy * tHit;
-      const clampedNext = clampToSnowfieldNorm(rawNextX, rawNextY, curRadiusPx, bounds);
-      const nextX = clampedNext.clampedX;
-      const nextY = clampedNext.clampedY;
+      if (tHit > 0) {
+        if (vx < -1e-9 && curX + vx * tHit < minX) {
+          tHit = Math.min(tHit, Math.max(0, (minX - curX) / vx));
+        } else if (vx > 1e-9 && curX + vx * tHit > maxX) {
+          tHit = Math.min(tHit, Math.max(0, (maxX - curX) / vx));
+        }
+        if (vy < -1e-9 && curY + vy * tHit < minY) {
+          tHit = Math.min(tHit, Math.max(0, (minY - curY) / vy));
+        } else if (vy > 1e-9 && curY + vy * tHit > maxY) {
+          tHit = Math.min(tHit, Math.max(0, (maxY - curY) / vy));
+        }
+      }
+
+      const nextX = curX + vx * tHit;
+      const nextY = curY + vy * tHit;
+
+      // Hard invariant guard: never accept a step that penetrates any obstacle
+      let overlapsObstacle = false;
+      for (const obs of obstacles) {
+        const minDist = obs.radius + curRadiusPx + OBSTACLE_MARGIN - 1e-3;
+        if (Math.hypot(nextX - obs.x, nextY - obs.y) < minDist) {
+          overlapsObstacle = true;
+          break;
+        }
+      }
+      if (overlapsObstacle) break;
 
       const movedDx = nextX - curX;
       const movedDy = nextY - curY;
       const movedDist = Math.hypot(movedDx, movedDy);
 
       if (movedDist <= 1e-5) {
-        // If we just touched an obstacle on this substep, allow next substep to try tangential slide
+        // If we just touched an obstacle or wall on this substep, allow next substep to try tangential slide
         if (tHit < 1 && tHit > 0) continue;
         break;
       }
 
-      // Compute growth strictly from valid post-collision movedDist, capped by obstacle clearance
+      // Compute growth strictly from valid post-collision movedDist, capped so neither growth
+      // nor its boundary inset ever pushes the ball into overlapping an obstacle.
       const proposedRadiusNorm = Math.min(
         MAX_RADIUS_NORM,
         ball.radiusNorm + (movedDist / bounds.minSide) * GROWTH_PER_NORM_DIST,
@@ -719,16 +761,33 @@ export class SnowballWorld {
           maxAllowedRadiusPx = clearance;
         }
       }
-      const nextRadiusPx = Math.max(curRadiusPx, maxAllowedRadiusPx);
-      if (nextRadiusPx < proposedRadiusPx - 1e-6) {
-        ball.radiusNorm = Math.max(ball.radiusNorm, nextRadiusPx / bounds.minSide);
-      } else {
-        ball.radiusNorm = proposedRadiusNorm;
-      }
-      curRadiusPx = radiusNormToPx(ball.radiusNorm, bounds);
+      let candidateRadiusPx = Math.max(curRadiusPx, maxAllowedRadiusPx);
+      let candidateRadiusNorm =
+        candidateRadiusPx < proposedRadiusPx - 1e-6
+          ? Math.max(ball.radiusNorm, candidateRadiusPx / bounds.minSide)
+          : proposedRadiusNorm;
+      candidateRadiusPx = radiusNormToPx(candidateRadiusNorm, bounds);
 
-      curX = nextX;
-      curY = nextY;
+      // Verify boundary inset at candidateRadiusPx does not push into any obstacle
+      const grownClamped = clampToSnowfieldNorm(nextX, nextY, candidateRadiusPx, bounds);
+      let grownOverlaps = false;
+      for (const obs of obstacles) {
+        const minDist = obs.radius + candidateRadiusPx + OBSTACLE_MARGIN - 1e-3;
+        if (Math.hypot(grownClamped.clampedX - obs.x, grownClamped.clampedY - obs.y) < minDist) {
+          grownOverlaps = true;
+          break;
+        }
+      }
+
+      if (!grownOverlaps) {
+        ball.radiusNorm = candidateRadiusNorm;
+        curRadiusPx = candidateRadiusPx;
+        curX = grownClamped.clampedX;
+        curY = grownClamped.clampedY;
+      } else {
+        curX = nextX;
+        curY = nextY;
+      }
       totalMovedDist += movedDist;
 
       this.advanceDirectionalRoll(ball, movedDx, movedDy, curRadiusPx);
