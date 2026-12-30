@@ -119,12 +119,11 @@ test("re-rolling an existing snowball on snowfield grows it and carves tracks, w
   assert.ok(Math.abs(moved.x - 760) < 2);
   assert.ok(Math.abs(moved.y - 580) < 2);
 
-  // 2. Switch to explicit "stack" mode and lift/move -> must NOT grow or carve tracks
-  world.setTool("stack");
+  // 2. Lift the snowball above snowfield horizon -> automatically enters lift_stack without growing or carving tracks
   const radiusBeforeLift = world.balls[0]!.radiusNorm;
   const tracksBeforeLift = world.tracks.length;
   world.onPointerDown(pt(760, 580, 3, "touch"), vp);
-  world.onPointerMove(pt(760, 480, 3, "touch"), vp);
+  world.onPointerMove(pt(760, 380, 3, "touch"), vp);
   world.onPointerMove(pt(640, 470, 3, "touch"), vp);
   world.onPointerUp(pt(640, 470, 3, "touch"), vp);
 
@@ -489,12 +488,11 @@ test("dust cap MAX_DUST_PARTICLES=120 holds during ball bounce combined with con
   const vp = createViewport(1280, 720, 1);
   const world = new SnowballWorld();
 
-  // Roll (500, 510) -> (650, 510), then switch to "stack" mode, drag up to (650, 280) and release so it falls and bounces
+  // Roll (500, 510) -> (650, 510), then lift above snowfield to (650, 280) and release so it falls and bounces
   world.onPointerDown(pt(500, 510, 1), vp);
   world.onPointerMove(pt(650, 510, 1), vp);
   world.onPointerUp(pt(650, 510, 1), vp);
 
-  world.setTool("stack");
   world.onPointerDown(pt(650, 510, 2), vp);
   world.onPointerMove(pt(650, 280, 2), vp);
   world.onPointerUp(pt(650, 280, 2), vp);

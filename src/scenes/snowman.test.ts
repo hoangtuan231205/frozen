@@ -50,12 +50,9 @@ function dragAndDrop(
   pointerId: number,
   pointerType: PointerPoint["pointerType"] = "mouse",
 ): void {
-  const prevTool = world.tool;
-  world.setTool("stack");
   world.onPointerDown(pt(fromX, fromY, pointerId, pointerType), vp);
   world.onPointerMove(pt(toX, toY, pointerId, pointerType), vp);
   world.onPointerUp(pt(toX, toY, pointerId, pointerType), vp);
-  world.setTool(prevTool);
 }
 
 test("size rule: 40->25->20 and 40->25->25 stand firm; 40->25->30 collapses", () => {
@@ -355,4 +352,48 @@ test("TASK-007-R2 regression: rolling horizontally near/against a snowman base k
     dist >= base.radius + rolled.radius - 0.5,
     `rolled ball penetrated snowman base (dist=${dist}, min=${base.radius + rolled.radius})`,
   );
+});
+
+test("TASK-007-R3 unified drag: 40-step diagonal drag onto target top preserves radius, shows valid preview, and stacks cleanly", () => {
+  const vp = createViewport(1280, 720, 1);
+  const bounds = computeSnowfieldBounds(vp);
+  const world = new SnowballWorld();
+
+  addBall(world, vp, 1, 560, 620, 24);
+  addBall(world, vp, 2, 380, 620, 18);
+  const origRadiusNorm = world.balls[1]!.radiusNorm;
+
+  world.onPointerDown(pt(380, 620, 1), vp);
+  for (let i = 1; i <= 40; i += 1) {
+    const t = i / 40;
+    world.onPointerMove(pt(380 + (560 - 380) * t, 620 + (585 - 620) * t, 1), vp);
+  }
+
+  // While hovering in upper target zone: valid stack preview is shown, radius preserved, 0 tracks carved
+  assert.ok(world.stackPreview !== null, "expected subtle stack preview hint");
+  assert.equal(world.stackPreview!.valid, true);
+  assert.equal(world.balls[1]!.radiusNorm, origRadiusNorm);
+  assert.equal(world.tracks.length, 0);
+
+  world.onPointerUp(pt(560, 585, 1), vp);
+  assert.equal(world.stackPreview, null);
+  assert.equal(world.snowmen.length, 1);
+  assert.equal(world.snowmen[0]!.tiers.length, 2);
+  assert.equal(world.snowmen[0]!.tiers[1]!.radiusNorm, origRadiusNorm);
+
+  // Hovering an oversized ball over the 2-tier snowman shows invalid preview and collapses on release
+  addBall(world, vp, 3, 820, 620, 48);
+  const tiers = snowmanTiersToScreen(world.snowmen[0]!, bounds);
+  const dropY = (tiers[0]!.y + tiers[1]!.y) * 0.5;
+  world.onPointerDown(pt(820, 620, 2), vp);
+  for (let i = 1; i <= 20; i += 1) {
+    const t = i / 20;
+    world.onPointerMove(pt(820 + (tiers[0]!.x + 6 - 820) * t, 620 + (dropY - 620) * t, 2), vp);
+  }
+  assert.ok(world.stackPreview !== null);
+  assert.equal(world.stackPreview!.valid, false);
+  world.onPointerUp(pt(tiers[0]!.x + 6, dropY, 2), vp);
+  assert.equal(world.snowmen.length, 0);
+  assert.equal(world.fallingBalls.length, 2);
+  assert.equal(world.totalSnowballCount, 3);
 });

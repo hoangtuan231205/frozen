@@ -127,7 +127,7 @@
 - **Phạm vi file (`Locked Scope`):**
   - `src/scenes/snowSurface.ts`, `src/scenes/snowSurface.test.ts`
   - `src/scenes/snowBall.ts`, `src/scenes/snowBall.test.ts`, `src/scenes/snowman.ts`, `src/scenes/snowman.test.ts`, `src/scenes/outdoor.ts`
-  - `src/scenes/accessories.ts`, `src/scenes/accessories.test.ts`, `index.html` *(thêm nút công cụ `Xếp` tách biệt ý định lăn vs nhấc/xếp)*
+  - `src/scenes/accessories.ts`, `src/scenes/accessories.test.ts`, `index.html`
   - `package.json` *(chạy test, 0 dependency mới)*
   - `TASKS.md`, `docs/handoffs/TASK-007-DEV.md`, `docs/handoffs/TASK-007-media/*`
 - **Tiêu chí nghiệm thu:**

@@ -251,7 +251,7 @@ export class OutdoorScene implements Scene {
 
     ctx.save();
     if (drawGroundShadow) {
-      ctx.fillStyle = isActive ? "rgba(74, 102, 138, 0.22)" : "rgba(74, 102, 138, 0.28)";
+      ctx.fillStyle = isActive ? "rgba(124, 126, 130, 0.16)" : "rgba(124, 126, 130, 0.22)";
       ctx.beginPath();
       ctx.ellipse(
         x,
@@ -266,64 +266,40 @@ export class OutdoorScene implements Scene {
     }
 
     const bodyY = y + liftY;
+    const shiftX = Math.sin(rollX) * radius * 0.08;
+    const shiftY = Math.sin(rollY) * radius * 0.08;
 
-    // Matte chalky packed-snow shading (soft diffused sky light, no plastic orb glare)
+    // Pure matte opaque white packed snow with very soft neutral-gray depth only
+    // (no decorative dots, no plastic glare highlight, no blue tint on body)
     const grad = ctx.createRadialGradient(
-      x - radius * 0.22,
-      bodyY - radius * 0.3,
-      radius * 0.22,
+      x - radius * 0.18 + shiftX,
+      bodyY - radius * 0.24 + shiftY,
+      radius * 0.25,
       x + radius * 0.08,
       bodyY + radius * 0.14,
       radius * 1.12,
     );
-    grad.addColorStop(0.0, "#f7fbff");
-    grad.addColorStop(0.58, "#e6f0fa");
-    grad.addColorStop(1.0, "#b8cee6");
+    grad.addColorStop(0.0, "#ffffff");
+    grad.addColorStop(0.64, "#fafafa");
+    grad.addColorStop(1.0, "#e8e8e8");
 
     this.traceOrganicSnowballPath(ctx, x, bodyY, radius, rollAngle, shapeSeed);
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Clip powdery snow texture clumps & dimples inside the organic contour, rolling with (rollX, rollY)
+    // Very subtle neutral-gray underside ambient occlusion inside organic silhouette
     ctx.save();
     ctx.clip();
-    const clumps: ReadonlyArray<[number, number, number, boolean]> = [
-      [0.4, -0.35, 0.14, false],
-      [1.7, 0.25, 0.12, true],
-      [2.9, -0.15, 0.15, false],
-      [4.1, 0.42, 0.11, true],
-      [5.2, -0.42, 0.13, false],
-      [0.95, 0.55, 0.1, true],
-    ];
-    for (let i = 0; i < clumps.length; i += 1) {
-      const [lon0, lat0, sizeRatio, isLight] = clumps[i]!;
-      const lon = lon0 + rollX + shapeSeed * 0.61;
-      const lat = Math.sin(lat0 + rollY * 0.85) * 1.15;
-      const z = Math.cos(lon) * Math.cos(lat);
-      if (z < -0.1) continue; // on back hemisphere
-      const sx = x + Math.sin(lon) * Math.cos(lat) * radius * 0.72;
-      const sy = bodyY + Math.sin(lat) * radius * 0.68;
-      const cr = Math.max(1.5, radius * sizeRatio * (0.65 + 0.35 * Math.max(0, z)));
-      const alpha = (0.18 + 0.26 * Math.max(0, z)).toFixed(2);
-      ctx.fillStyle = isLight
-        ? `rgba(255, 255, 255, ${alpha})`
-        : `rgba(156, 184, 214, ${alpha})`;
-      ctx.beginPath();
-      ctx.ellipse(sx, sy, cr * 1.15, cr * 0.85, rollAngle * 0.5 + i, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Soft underside powdery ambient occlusion crescent
-    ctx.fillStyle = "rgba(138, 168, 202, 0.16)";
+    ctx.fillStyle = "rgba(150, 150, 152, 0.12)";
     ctx.beginPath();
-    ctx.ellipse(x + radius * 0.06, bodyY + radius * 0.78, radius * 0.92, radius * 0.36, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + radius * 0.04, bodyY + radius * 0.8, radius * 0.92, radius * 0.34, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    // Soft powdery snow rim outline
+    // Soft neutral-gray edge definition
     this.traceOrganicSnowballPath(ctx, x, bodyY, radius, rollAngle, shapeSeed);
-    ctx.strokeStyle = isActive ? "rgba(255, 255, 255, 0.9)" : "rgba(174, 198, 224, 0.7)";
-    ctx.lineWidth = isActive ? 1.8 : 1.15;
+    ctx.strokeStyle = isActive ? "rgba(180, 180, 182, 0.52)" : "rgba(186, 186, 188, 0.44)";
+    ctx.lineWidth = isActive ? 1.4 : 1.05;
     ctx.stroke();
 
     ctx.restore();
@@ -883,6 +859,25 @@ export class OutdoorScene implements Scene {
       if (ball.id === draggingId) continue;
       this.renderSnowball(ctx, ball, bounds, false);
     }
+    // Subtle stack preview hint when dragging a snowball into a target's upper stacking zone
+    const preview = this.world.stackPreview;
+    if (preview) {
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = preview.valid
+        ? "rgba(255, 255, 255, 0.72)"
+        : "rgba(220, 148, 138, 0.58)";
+      ctx.fillStyle = preview.valid
+        ? "rgba(255, 255, 255, 0.14)"
+        : "rgba(220, 148, 138, 0.08)";
+      ctx.beginPath();
+      ctx.arc(preview.x, preview.y, preview.radius * 0.96, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     if (draggingId !== null) {
       const dragged = this.world.balls.find((b) => b.id === draggingId);
       if (dragged) {

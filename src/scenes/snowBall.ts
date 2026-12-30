@@ -17,6 +17,7 @@ import {
   findStackTarget,
   hitTestSnowman,
   MAX_SNOWMAN_TIERS,
+  STACK_OVERLAP_FACTOR,
   snowmanTiersToScreen,
   type FallingBall,
   type SnowDustParticle,
@@ -203,9 +204,16 @@ interface WorldSnapshot {
   readonly surfaceState: { readonly depth: Float32Array; readonly ambientDepth: number };
 }
 
+export interface StackPreview {
+  readonly x: number;
+  readonly y: number;
+  readonly radius: number;
+  readonly valid: boolean;
+}
+
 interface ActiveToolAction {
   readonly pointerId: number;
-  readonly tool: Exclude<OutdoorTool, "snow" | "stack">;
+  readonly tool: Exclude<OutdoorTool, "snow">;
 }
 
 interface ActiveRoll {
@@ -239,7 +247,7 @@ interface ActiveDrag {
   lastTrackX: number | null;
   lastTrackY: number | null;
   puffAccumPx: number;
-  readonly mode: ExistingDragMode;
+  mode: ExistingDragMode;
   moved: boolean;
 }
 
@@ -269,6 +277,11 @@ export class SnowballWorld {
   private activeRoll: ActiveRoll | null = null;
   private activeDrag: ActiveDrag | null = null;
   private activeToolAction: ActiveToolAction | null = null;
+  private _stackPreview: StackPreview | null = null;
+
+  get stackPreview(): StackPreview | null {
+    return this._stackPreview;
+  }
 
   get tool(): OutdoorTool {
     return this._tool;
@@ -429,8 +442,8 @@ export class SnowballWorld {
 
     const bounds = computeSnowfieldBounds(viewport);
 
-    // Non-snow/stack tools defer committing until valid pointerup (pointercancel aborts cleanly)
-    if (this._tool !== "snow" && this._tool !== "stack") {
+    // Non-snow tools defer committing until valid pointerup (pointercancel aborts cleanly)
+    if (this._tool !== "snow") {
       this.activeToolAction = {
         pointerId: point.pointerId,
         tool: this._tool,
@@ -438,9 +451,9 @@ export class SnowballWorld {
       return;
     }
 
-    // 1. Prioritize selecting an existing snowball:
-    //    - In "snow" mode: roll existing snowball freely on snowfield (grows, carves, rotates)
-    //    - In "stack" mode: lift & stack snowball without growing or carving
+    // Unified "snow" tool:
+    // 1. Grabbing an existing snowball starts ground rolling; lifting above snowfield or into
+    //    a target's upper stacking zone automatically transitions into lift_stack with preview.
     const hit = this.hitTestBall(point.x, point.y, bounds, point.pointerType);
     if (hit) {
       const preSnapshot = this.captureSnapshot();
@@ -452,6 +465,7 @@ export class SnowballWorld {
       }
       const screen = snowballToScreen(hit, bounds);
       const ptr = clampPointerToSnowfield(point.x, point.y, bounds);
+      this._stackPreview = null;
       this.activeDrag = {
         pointerId: point.pointerId,
         preSnapshot,
@@ -469,14 +483,9 @@ export class SnowballWorld {
         lastTrackX: screen.x,
         lastTrackY: screen.y,
         puffAccumPx: 0,
-        mode: this._tool === "stack" ? "lift_stack" : "roll_existing",
+        mode: "roll_existing",
         moved: false,
       };
-      return;
-    }
-
-    // In "stack" mode, tapping empty snowfield or sky does not roll a new snowball
-    if (this._tool === "stack") {
       return;
     }
 
@@ -548,11 +557,12 @@ export class SnowballWorld {
     ball.rollAngle += (dx / denom) * 0.85;
   }
 
-  private resolveSoftSnowmanCollision(
+  private resolveSoftGroundCollision(
     x: number,
     y: number,
     radiusPx: number,
     bounds: SnowfieldBounds,
+    ignoreBallId: number | null = null,
   ): { x: number; y: number } {
     let rx = x;
     let ry = y;
@@ -574,6 +584,22 @@ export class SnowballWorld {
           }
         }
       }
+      for (const other of this.balls) {
+        if (other.id === ignoreBallId) continue;
+        const os = snowballToScreen(other, bounds);
+        const minDist = os.radius + radiusPx + 1;
+        const dx = rx - os.x;
+        const dy = ry - os.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < minDist) {
+          if (dist > 1e-4) {
+            rx = os.x + (dx / dist) * minDist;
+            ry = os.y + (dy / dist) * minDist;
+          } else {
+            rx = os.x + minDist;
+          }
+        }
+      }
     }
     return { x: rx, y: ry };
   }
@@ -586,32 +612,81 @@ export class SnowballWorld {
       const ball = this.balls.find((b) => b.id === drag.ballId);
       if (!ball) return;
 
-      const radiusPx = radiusNormToPx(ball.radiusNorm, bounds);
       const targetX = point.x + drag.offsetX;
       const targetY = point.y + drag.offsetY;
+      const originRadiusPx = radiusNormToPx(drag.originRadiusNorm, bounds);
+      const liftClamped = clampDragToViewportNorm(targetX, targetY, originRadiusPx, bounds);
 
-      if (drag.mode === "lift_stack") {
-        // Explicit lift & stack mode: move freely across viewport without growing or carving snow
-        const clamped = clampDragToViewportNorm(targetX, targetY, radiusPx, bounds);
-        if (Math.abs(clamped.nx - ball.nx) > 1e-4 || Math.abs(clamped.ny - ball.ny) > 1e-4) {
-          drag.moved = true;
-        }
-        ball.nx = clamped.nx;
-        ball.ny = clamped.ny;
+      // Evaluate stack intent strictly from pointer/snowfield horizon and upper target contact
+      // (NEVER from upward delta on open snowfield).
+      const originProxy: Snowball = { ...ball, radiusNorm: drag.originRadiusNorm };
+      const stackTarget = findStackTarget(
+        originProxy,
+        { x: liftClamped.clampedX, y: liftClamped.clampedY, radius: originRadiusPx },
+        this.balls,
+        this.snowmen,
+        bounds,
+      );
+      const aboveSnowfield =
+        point.y < bounds.topY || liftClamped.clampedY < bounds.topY + originRadiusPx * 0.35;
+
+      if (drag.mode === "roll_existing" && (aboveSnowfield || stackTarget !== null)) {
+        // Transition cleanly to lift_stack: preserve pre-drag radius & roll back accidental tracks/carving
+        drag.mode = "lift_stack";
+        ball.radiusNorm = drag.originRadiusNorm;
+        ball.rollAngle = drag.originRollAngle;
+        ball.rollX = drag.originRollX;
+        ball.rollY = drag.originRollY;
+        this.tracks.length = 0;
+        this.tracks.push(...drag.preSnapshot.tracks);
+        this.surface.restoreState(drag.preSnapshot.surfaceState);
         drag.lastPtrX = null;
         drag.lastPtrY = null;
         drag.lastTrackX = null;
         drag.lastTrackY = null;
+      }
+
+      if (drag.mode === "lift_stack") {
+        if (Math.abs(liftClamped.nx - ball.nx) > 1e-4 || Math.abs(liftClamped.ny - ball.ny) > 1e-4) {
+          drag.moved = true;
+        }
+        ball.nx = liftClamped.nx;
+        ball.ny = liftClamped.ny;
+
+        if (stackTarget !== null) {
+          const isValid =
+            stackTarget.alignment === "balanced" &&
+            (stackTarget.kind === "ball"
+              ? canStackOn(ball.radiusNorm, stackTarget.ball.radiusNorm)
+              : stackTarget.snowman.tiers.length < MAX_SNOWMAN_TIERS &&
+                canStackOn(
+                  ball.radiusNorm,
+                  stackTarget.snowman.tiers[stackTarget.snowman.tiers.length - 1]!.radiusNorm,
+                ));
+          this._stackPreview = {
+            x: stackTarget.topScreen.x,
+            y: isValid
+              ? stackTarget.topScreen.y -
+                (stackTarget.topScreen.radius + originRadiusPx) * STACK_OVERLAP_FACTOR
+              : stackTarget.topScreen.y - stackTarget.topScreen.radius * 0.65,
+            radius: originRadiusPx,
+            valid: isValid,
+          };
+        } else {
+          this._stackPreview = null;
+        }
         return;
       }
 
-      // Explicit roll_existing mode ("snow" tool): roll freely in any direction on snowfield
+      // Ground rolling mode: roll freely in any direction on snowfield
+      this._stackPreview = null;
+      const radiusPx = radiusNormToPx(ball.radiusNorm, bounds);
       const ptr = clampPointerToSnowfield(point.x, point.y, bounds);
       if (drag.lastPtrX === null || drag.lastPtrY === null) {
         // Re-anchor cleanly after viewport resize/rotation without phantom growth
         drag.lastPtrX = ptr.x;
         drag.lastPtrY = ptr.y;
-        const soft = this.resolveSoftSnowmanCollision(targetX, targetY, radiusPx, bounds);
+        const soft = this.resolveSoftGroundCollision(targetX, targetY, radiusPx, bounds, ball.id);
         const groundPos = clampToSnowfieldNorm(soft.x, soft.y, radiusPx, bounds);
         ball.nx = groundPos.nx;
         ball.ny = groundPos.ny;
@@ -634,7 +709,13 @@ export class SnowballWorld {
       const growth = (deltaDist / bounds.minSide) * GROWTH_PER_NORM_DIST;
       ball.radiusNorm = Math.min(MAX_RADIUS_NORM, ball.radiusNorm + growth);
       const updatedRadiusPx = radiusNormToPx(ball.radiusNorm, bounds);
-      const soft = this.resolveSoftSnowmanCollision(targetX, targetY, updatedRadiusPx, bounds);
+      const soft = this.resolveSoftGroundCollision(
+        targetX,
+        targetY,
+        updatedRadiusPx,
+        bounds,
+        ball.id,
+      );
       const updatedPos = clampToSnowfieldNorm(soft.x, soft.y, updatedRadiusPx, bounds);
       ball.nx = updatedPos.nx;
       ball.ny = updatedPos.ny;
@@ -749,7 +830,7 @@ export class SnowballWorld {
         }
 
         const updatedRadiusPx = radiusNormToPx(roll.ball.radiusNorm, bounds);
-        const soft = this.resolveSoftSnowmanCollision(ptr.x, ptr.y, updatedRadiusPx, bounds);
+        const soft = this.resolveSoftGroundCollision(ptr.x, ptr.y, updatedRadiusPx, bounds);
         const updatedPos = clampToSnowfieldNorm(soft.x, soft.y, updatedRadiusPx, bounds);
         roll.ball.nx = updatedPos.nx;
         roll.ball.ny = updatedPos.ny;
@@ -925,6 +1006,7 @@ export class SnowballWorld {
     if (this.activeDrag && this.activeDrag.pointerId === point.pointerId) {
       const drag = this.activeDrag;
       this.activeDrag = null;
+      this._stackPreview = null;
 
       const dragged = this.balls.find((b) => b.id === drag.ballId);
       if (!dragged) return;
@@ -935,7 +1017,13 @@ export class SnowballWorld {
           this.pushSnapshot(drag.preSnapshot);
         }
         const screen = snowballToScreen(dragged, bounds);
-        const soft = this.resolveSoftSnowmanCollision(screen.x, screen.y, screen.radius, bounds);
+        const soft = this.resolveSoftGroundCollision(
+          screen.x,
+          screen.y,
+          screen.radius,
+          bounds,
+          dragged.id,
+        );
         const clamped = clampToSnowfieldNorm(soft.x, soft.y, screen.radius, bounds);
         dragged.nx = clamped.nx;
         dragged.ny = clamped.ny;
@@ -1125,6 +1213,7 @@ export class SnowballWorld {
       this.tracks.push(...drag.preSnapshot.tracks);
       this.surface.restoreState(drag.preSnapshot.surfaceState);
       this.activeDrag = null;
+      this._stackPreview = null;
       return;
     }
 
@@ -1152,6 +1241,7 @@ export class SnowballWorld {
       this.activeDrag.lastPtrY = null;
       this.activeDrag.lastTrackX = null;
       this.activeDrag.lastTrackY = null;
+      this._stackPreview = null;
     }
   }
 
